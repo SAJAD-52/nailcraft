@@ -1,0 +1,875 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CalendarClock,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Crown,
+  Footprints,
+  Globe,
+  Layers,
+  LayoutGrid,
+  Palette,
+  Receipt,
+  Ruler,
+  Sparkles,
+  User,
+  Wand2,
+} from 'lucide-react';
+import { AccountModal } from './components/AccountModal';
+import { NailCanvas } from './components/NailCanvas';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { CareTimerPanel, BasicStudioPanel } from './components/panels/BasicAndTimerPanels';
+import { EstimatorPanel, WardrobeCountdownPanel } from './components/panels/EstimatorAndWardrobePanels';
+import { BrandShadesPanel, FinishMixerPanel } from './components/panels/FinishAndBrandPanels';
+import { ManiPediPanel, PressOnSizerPanel } from './components/panels/ManiPediAndPressOnPanels';
+import { MoodboardPanel, TechCardPanel } from './components/panels/MoodboardAndTechCardPanels';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { UpgradeModal } from './components/UpgradeModal';
+import { DEFAULT_NAIL } from './data/catalog';
+import { LANGUAGE_META, TRANSLATIONS } from './i18n/translations';
+import { StripeService } from './services/stripeService';
+import { DEFAULT_PRESSON_PROFILE, SupabaseService } from './services/supabaseService';
+import { FeatureUsageMap, UsageTracker } from './services/usageTracker';
+import {
+  BrandShade,
+  CurrencyCode,
+  FingerId,
+  FinishType,
+  LanguageCode,
+  MoodboardPreset,
+  NailDesign,
+  NailEventItem,
+  NailLength,
+  NailShape,
+  PressOnProfile,
+  ProFeatureKey,
+  SavedDesign,
+  StudioState,
+  StudioToolId,
+  ToeId,
+  UserSession,
+} from './types/studio';
+import { CURRENCIES, detectLocaleDefaults } from './utils/currency';
+import { triggerTactile } from './utils/haptics';
+
+const FINGER_IDS: FingerId[] = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+const TOE_IDS: ToeId[] = ['big', 'second', 'middle', 'fourth', 'pinky'];
+
+function createInitialStudioState(): StudioState {
+  return {
+    brandName: 'NailCraft Studio',
+    skinToneId: 'ivory',
+    shape: 'almond',
+    length: 'medium',
+    activeCanvas: 'hand',
+    selectedFinger: 'all',
+    selectedToe: 'all',
+    nails: {
+      thumb: { ...DEFAULT_NAIL },
+      index: { ...DEFAULT_NAIL },
+      middle: { ...DEFAULT_NAIL },
+      ring: { ...DEFAULT_NAIL },
+      pinky: { ...DEFAULT_NAIL },
+    },
+    toes: {
+      big: { ...DEFAULT_NAIL },
+      second: { ...DEFAULT_NAIL },
+      middle: { ...DEFAULT_NAIL },
+      fourth: { ...DEFAULT_NAIL },
+      pinky: { ...DEFAULT_NAIL },
+    },
+  };
+}
+
+interface ToolNavItem {
+  id: StudioToolId;
+  isPro: boolean;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const TOOL_ITEMS: ToolNavItem[] = [
+  { id: 'basic_studio', isPro: false, icon: Palette },
+  { id: 'care_timer', isPro: false, icon: Clock },
+  { id: 'finish_mixer', isPro: true, icon: Layers },
+  { id: 'brand_shades', isPro: true, icon: Wand2 },
+  { id: 'moodboards', isPro: true, icon: LayoutGrid },
+  { id: 'tech_card', isPro: true, icon: Receipt },
+  { id: 'mani_pedi', isPro: true, icon: Footprints },
+  { id: 'press_on_sizer', isPro: true, icon: Ruler },
+  { id: 'price_estimator', isPro: true, icon: Sparkles },
+  { id: 'wardrobe_countdown', isPro: true, icon: CalendarClock },
+];
+
+export default function App() {
+  const defaults = useMemo(() => detectLocaleDefaults(), []);
+  const [language, setLanguage] = useState<LanguageCode>(defaults.language);
+  const [currency, setCurrency] = useState<CurrencyCode>(defaults.currency);
+
+  const [studio, setStudio] = useState<StudioState>(() => createInitialStudioState());
+  const [activeTool, setActiveTool] = useState<StudioToolId>('basic_studio');
+  const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
+
+  const [usage, setUsage] = useState<FeatureUsageMap>(() => UsageTracker.loadLocal());
+  const [session, setSession] = useState<UserSession | null>(null);
+  const [isPro, setIsPro] = useState<boolean>(false);
+  const [stripeConfigured, setStripeConfigured] = useState<boolean>(false);
+  const [checkoutBusy, setCheckoutBusy] = useState<boolean>(false);
+
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState<boolean>(false);
+  const [triggeredFeature, setTriggeredFeature] = useState<ProFeatureKey | null>(null);
+  const [accountModalOpen, setAccountModalOpen] = useState<boolean>(false);
+
+  const [savedDesigns, setSavedDesigns] = useState<SavedDesign[]>([]);
+  const [events, setEvents] = useState<NailEventItem[]>([]);
+  const [pressOnProfile, setPressOnProfile] = useState<PressOnProfile>(DEFAULT_PRESSON_PROFILE);
+
+  const sheetDragStartY = useRef<number | null>(null);
+
+  const t = TRANSLATIONS[language];
+  const dir = LANGUAGE_META[language].dir;
+
+  // Sync HTML dir & lang attributes for Arabic RTL / LTR
+  useEffect(() => {
+    document.documentElement.dir = dir;
+    document.documentElement.lang = language;
+  }, [dir, language]);
+
+  // Bootstrap session, cloud data, and Stripe return status
+  useEffect(() => {
+    let mounted = true;
+
+    async function init() {
+      const [currSession, serverHealth] = await Promise.all([
+        SupabaseService.getCurrentSession(),
+        StripeService.checkServerStatus(),
+      ]);
+
+      if (!mounted) return;
+      setStripeConfigured(serverHealth.stripeConfigured);
+
+      if (currSession) {
+        setSession(currSession);
+        setIsPro(currSession.isPro);
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('checkout') === 'success') {
+        const sid = params.get('session_id');
+        if (sid) {
+          const verified = await StripeService.verifyCheckoutSession(sid);
+          if (verified && mounted) {
+            setIsPro(true);
+            await SupabaseService.setProStatus(currSession?.id, true);
+          }
+        }
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+
+      const uid = currSession?.id;
+      const [designs, evs, pressOn, remoteUsage] = await Promise.all([
+        SupabaseService.loadSavedDesigns(uid),
+        SupabaseService.loadEvents(uid),
+        SupabaseService.loadPressOnProfile(uid),
+        SupabaseService.loadRemoteUsage(uid),
+      ]);
+
+      if (!mounted) return;
+      setSavedDesigns(designs);
+      setEvents(evs);
+      setPressOnProfile(pressOn);
+      if (remoteUsage) {
+        setUsage((prev) => {
+          const merged = { ...prev, ...remoteUsage };
+          UsageTracker.saveLocal(merged);
+          return merged;
+        });
+      }
+    }
+
+    init();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Active nail design reference based on selected finger
+  const activeDesign: NailDesign = useMemo(() => {
+    if (studio.selectedFinger === 'all') return studio.nails.index;
+    return studio.nails[studio.selectedFinger];
+  }, [studio.nails, studio.selectedFinger]);
+
+  // Helper to update either selected finger or all fingers
+  const updateHandNails = useCallback((patch: Partial<NailDesign>) => {
+    setStudio((prev) => {
+      const nextNails = { ...prev.nails };
+      if (prev.selectedFinger === 'all') {
+        for (const fid of FINGER_IDS) {
+          nextNails[fid] = { ...nextNails[fid], ...patch };
+        }
+      } else {
+        const fid = prev.selectedFinger;
+        nextNails[fid] = { ...nextNails[fid], ...patch };
+      }
+      return { ...prev, nails: nextNails };
+    });
+  }, []);
+
+  // Gatekeeper for Pro feature usage (2 free uses per Pro feature)
+  const consumeProFeature = useCallback(
+    (feature: ProFeatureKey): boolean => {
+      const res = UsageTracker.consumeUse(usage, feature, isPro);
+      if (!res.allowed) {
+        setTriggeredFeature(feature);
+        setUpgradeModalOpen(true);
+        return false;
+      }
+      setUsage(res.nextUsage);
+      void SupabaseService.syncFeatureUsage(session?.id, feature, res.nextUsage[feature]);
+      return true;
+    },
+    [usage, isPro, session?.id]
+  );
+
+  // When selecting a Pro tool tab, if 0 uses left, prompt Upgrade Modal cleanly
+  const handleSelectTool = (toolId: StudioToolId, expandMobile = true) => {
+    triggerTactile(6);
+    const meta = TOOL_ITEMS.find((item) => item.id === toolId);
+    if (meta?.isPro && !isPro) {
+      const remaining = UsageTracker.getRemainingUses(usage, toolId as ProFeatureKey, isPro);
+      if (remaining <= 0) {
+        setTriggeredFeature(toolId as ProFeatureKey);
+        setUpgradeModalOpen(true);
+        return;
+      }
+    }
+    setActiveTool(toolId);
+    if (toolId === 'mani_pedi') {
+      setStudio((prev) => ({ ...prev, activeCanvas: 'split' }));
+    }
+    if (expandMobile) {
+      setMobileSheetOpen(true);
+    }
+  };
+
+  // Pro Action Handlers
+  const handleApplyFinishMix = (patch: Partial<NailDesign>) => {
+    if (!consumeProFeature('finish_mixer')) return;
+    updateHandNails(patch);
+  };
+
+  const handleApplyBrandShade = (shade: BrandShade) => {
+    if (!consumeProFeature('brand_shades')) return;
+    updateHandNails({
+      color: shade.hex,
+      brandLabel: `${shade.brand} · ${shade.code} ${shade.name}`,
+      finish: shade.finish,
+    });
+  };
+
+  const handleApplyMoodboard = (preset: MoodboardPreset) => {
+    if (!consumeProFeature('moodboards')) return;
+    setStudio((prev) => {
+      const nextNails = { ...prev.nails };
+      for (const fid of FINGER_IDS) {
+        nextNails[fid] = fid === preset.accentFinger ? { ...preset.accent } : { ...preset.primary };
+      }
+      const nextToes = { ...prev.toes };
+      for (const tid of TOE_IDS) {
+        nextToes[tid] = { ...preset.toe };
+      }
+      return {
+        ...prev,
+        shape: preset.shape,
+        length: preset.length,
+        nails: nextNails,
+        toes: nextToes,
+      };
+    });
+  };
+
+  const handleSyncPedicure = () => {
+    if (!consumeProFeature('mani_pedi')) return;
+    setStudio((prev) => {
+      const source = prev.selectedFinger === 'all' ? prev.nails.index : prev.nails[prev.selectedFinger];
+      const nextToes = { ...prev.toes };
+      for (const tid of TOE_IDS) {
+        nextToes[tid] = { ...source };
+      }
+      return { ...prev, activeCanvas: 'split', toes: nextToes };
+    });
+  };
+
+  const handleUpdatePedicure = (color: string, finish: FinishType) => {
+    if (!consumeProFeature('mani_pedi')) return;
+    setStudio((prev) => {
+      const nextToes = { ...prev.toes };
+      if (prev.selectedToe === 'all') {
+        for (const tid of TOE_IDS) {
+          nextToes[tid] = { ...nextToes[tid], color, finish, brandLabel: 'Pedicure Shade' };
+        }
+      } else {
+        const tid = prev.selectedToe;
+        nextToes[tid] = { ...nextToes[tid], color, finish, brandLabel: 'Pedicure Shade' };
+      }
+      return { ...prev, toes: nextToes };
+    });
+  };
+
+  const handleSavePressOnProfile = (profile: PressOnProfile): boolean => {
+    if (!consumeProFeature('press_on_sizer')) return false;
+    setPressOnProfile(profile);
+    void SupabaseService.savePressOnProfile(profile, session?.id);
+    return true;
+  };
+
+  const handleSaveDesign = async (title: string, occasion: string) => {
+    if (!consumeProFeature('wardrobe_countdown')) return;
+    const item: SavedDesign = {
+      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `look_${Date.now()}`,
+      title,
+      occasion,
+      createdAt: new Date().toISOString(),
+      state: studio,
+    };
+    const next = await SupabaseService.saveDesign(item, session?.id);
+    setSavedDesigns(next);
+  };
+
+  const handleDeleteDesign = async (id: string) => {
+    const next = await SupabaseService.deleteDesign(id, session?.id);
+    setSavedDesigns(next);
+  };
+
+  const handleAddEvent = async (title: string, eventDate: string) => {
+    if (!consumeProFeature('wardrobe_countdown')) return;
+    const item: NailEventItem = {
+      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `ev_${Date.now()}`,
+      title,
+      eventDate,
+      occasion: 'Event',
+      refillIntervalDays: 21,
+    };
+    const next = await SupabaseService.saveEvent(item, session?.id);
+    setEvents(next);
+  };
+
+  const handleDeleteEvent = async (id: string) => {
+    const next = await SupabaseService.deleteEvent(id, session?.id);
+    setEvents(next);
+  };
+
+  // Stripe Checkout + Demo Pro Activation
+  const handleStartCheckout = async () => {
+    setCheckoutBusy(true);
+    const res = await StripeService.startProCheckout({
+      currency,
+      email: session?.email,
+      userId: session?.id,
+    });
+    setCheckoutBusy(false);
+
+    if (res.mode === 'stripe' && res.url) {
+      window.location.assign(res.url);
+      return;
+    }
+
+    // Smooth demo fallback when Stripe server key isn't set in preview
+    await handleActivateDemoPro();
+  };
+
+  const handleActivateDemoPro = async () => {
+    triggerTactile(16);
+    setIsPro(true);
+    await SupabaseService.setProStatus(session?.id, true);
+    if (session) {
+      setSession({ ...session, isPro: true });
+    }
+    setUpgradeModalOpen(false);
+    setTriggeredFeature(null);
+  };
+
+  const handleToggleDemoPro = async (next: boolean) => {
+    setIsPro(next);
+    await SupabaseService.setProStatus(session?.id, next);
+    if (session) {
+      setSession({ ...session, isPro: next });
+    }
+  };
+
+  const handleSignIn = async (email: string, password: string) => {
+    const res = await SupabaseService.signInOrRegister(email, password);
+    if (res.error) return { error: res.error };
+    if (res.session) {
+      setSession(res.session);
+      setIsPro(res.session.isPro);
+      const [designs, evs, pressOn] = await Promise.all([
+        SupabaseService.loadSavedDesigns(res.session.id),
+        SupabaseService.loadEvents(res.session.id),
+        SupabaseService.loadPressOnProfile(res.session.id),
+      ]);
+      setSavedDesigns(designs);
+      setEvents(evs);
+      setPressOnProfile(pressOn);
+    }
+    return {};
+  };
+
+  const handleSignOut = async () => {
+    await SupabaseService.signOut();
+    setSession(null);
+    setIsPro(false);
+  };
+
+  const handleResetTrials = () => {
+    const reset = UsageTracker.resetTrials();
+    setUsage(reset);
+  };
+
+  const renderActivePanel = () => {
+    switch (activeTool) {
+      case 'basic_studio':
+        return (
+          <BasicStudioPanel
+            state={studio}
+            activeDesign={activeDesign}
+            onChangeSkin={(skinToneId) => setStudio((s) => ({ ...s, skinToneId }))}
+            onChangeShape={(shape: NailShape) => setStudio((s) => ({ ...s, shape }))}
+            onChangeLength={(length: NailLength) => setStudio((s) => ({ ...s, length }))}
+            onApplyColor={(color, brandLabel) => updateHandNails({ color, brandLabel })}
+            onResetCanvas={() => setStudio(createInitialStudioState())}
+            t={t}
+          />
+        );
+      case 'care_timer':
+        return <CareTimerPanel t={t} />;
+      case 'finish_mixer':
+        return (
+          <FinishMixerPanel
+            activeDesign={activeDesign}
+            remainingUses={UsageTracker.getRemainingUses(usage, 'finish_mixer', isPro)}
+            isPro={isPro}
+            onApplyFinishMix={handleApplyFinishMix}
+            t={t}
+          />
+        );
+      case 'brand_shades':
+        return (
+          <BrandShadesPanel
+            activeDesign={activeDesign}
+            remainingUses={UsageTracker.getRemainingUses(usage, 'brand_shades', isPro)}
+            isPro={isPro}
+            onApplyShade={handleApplyBrandShade}
+            t={t}
+          />
+        );
+      case 'moodboards':
+        return (
+          <MoodboardPanel
+            remainingUses={UsageTracker.getRemainingUses(usage, 'moodboards', isPro)}
+            isPro={isPro}
+            onApplyPreset={handleApplyMoodboard}
+            t={t}
+          />
+        );
+      case 'tech_card':
+        return (
+          <TechCardPanel
+            state={studio}
+            remainingUses={UsageTracker.getRemainingUses(usage, 'tech_card', isPro)}
+            isPro={isPro}
+            onConsumeExport={() => consumeProFeature('tech_card')}
+            t={t}
+          />
+        );
+      case 'mani_pedi':
+        return (
+          <ManiPediPanel
+            state={studio}
+            remainingUses={UsageTracker.getRemainingUses(usage, 'mani_pedi', isPro)}
+            isPro={isPro}
+            onChangeCanvasMode={(mode) => setStudio((s) => ({ ...s, activeCanvas: mode }))}
+            onSyncPedicureFromHand={handleSyncPedicure}
+            onUpdatePedicure={handleUpdatePedicure}
+            t={t}
+          />
+        );
+      case 'press_on_sizer':
+        return (
+          <PressOnSizerPanel
+            profile={pressOnProfile}
+            remainingUses={UsageTracker.getRemainingUses(usage, 'press_on_sizer', isPro)}
+            isPro={isPro}
+            onSaveProfile={handleSavePressOnProfile}
+            t={t}
+          />
+        );
+      case 'price_estimator':
+        return (
+          <EstimatorPanel
+            state={studio}
+            currency={currency}
+            remainingUses={UsageTracker.getRemainingUses(usage, 'price_estimator', isPro)}
+            isPro={isPro}
+            onConsumeEstimate={() => consumeProFeature('price_estimator')}
+            t={t}
+          />
+        );
+      case 'wardrobe_countdown':
+        return (
+          <WardrobeCountdownPanel
+            savedDesigns={savedDesigns}
+            events={events}
+            remainingUses={UsageTracker.getRemainingUses(usage, 'wardrobe_countdown', isPro)}
+            isPro={isPro}
+            onSaveDesign={handleSaveDesign}
+            onLoadDesign={(d) => setStudio(d.state)}
+            onDeleteDesign={handleDeleteDesign}
+            onAddEvent={handleAddEvent}
+            onDeleteEvent={handleDeleteEvent}
+            t={t}
+          />
+        );
+    }
+  };
+
+  const priceFormatted = CURRENCIES[currency].proPriceFormatted;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF8F7] text-[#1E1818]">
+      <OfflineIndicator message={t.pwa.offlineBanner} />
+
+      {/* Strict 3-Zone Top Navigation Bar */}
+      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F7]/90 backdrop-blur-md border-b border-[#E8E2E0]">
+        <div className="max-w-[1440px] mx-auto px-4 lg:px-6 h-12 lg:h-16 flex items-center justify-between gap-4 lg:gap-8">
+          {/* Zone 1: Single-line Brand Wordmark */}
+          <a
+            href="#studio"
+            onClick={(e) => {
+              e.preventDefault();
+              handleSelectTool('basic_studio', false);
+            }}
+            className="font-display text-xl lg:text-2xl font-semibold tracking-tight text-[#1E1818] whitespace-nowrap shrink-0"
+          >
+            {studio.brandName}
+          </a>
+
+          {/* Zone 2: 4 Clean Single-Line Nav Links (Desktop) */}
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#6B5E5B]">
+            <button
+              type="button"
+              onClick={() => handleSelectTool('basic_studio', false)}
+              className="hover:text-[#1E1818] transition-colors whitespace-nowrap shrink-0"
+            >
+              {t.navStudio}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTool('wardrobe_countdown', false)}
+              className="hover:text-[#1E1818] transition-colors whitespace-nowrap shrink-0"
+            >
+              {t.navWardrobe}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTriggeredFeature(null);
+                setUpgradeModalOpen(true);
+              }}
+              className="hover:text-[#1E1818] transition-colors whitespace-nowrap shrink-0"
+            >
+              {t.navPricing}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAccountModalOpen(true)}
+              className="hover:text-[#1E1818] transition-colors whitespace-nowrap shrink-0"
+            >
+              {t.navAccount}
+            </button>
+          </nav>
+
+          {/* Zone 3: Single Primary Action */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (isPro) {
+                  setAccountModalOpen(true);
+                } else {
+                  setTriggeredFeature(null);
+                  setUpgradeModalOpen(true);
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[38px] ${
+                isPro
+                  ? 'bg-[#1E1818] text-white'
+                  : 'bg-[#8C3B4D] text-white hover:bg-[#732F3E]'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5 text-[#D4B27A]" />
+              <span>{isPro ? t.proActive : `${t.goPro} · ${priceFormatted}`}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Studio Workspace */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-3 lg:py-6 pb-20 lg:pb-8 flex flex-col">
+        {/* Workspace Utility Toolbar (Language, Currency, PWA Install, Account) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 lg:pb-5">
+          <div className="text-xs text-[#6B5E5B] hidden sm:block">
+            {t.appTagline} · {isPro ? t.proActive : t.freePlan}
+          </div>
+
+          <div className="flex items-center gap-2 ms-auto">
+            {/* Language Switcher */}
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2E0] bg-white px-2.5 py-1.5 text-xs text-[#1E1818] min-h-[38px]">
+              <Globe className="w-3.5 h-3.5 text-[#8C3B4D]" />
+              <select
+                aria-label="Language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+                className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
+              >
+                {(['en', 'fr', 'es', 'ar'] as LanguageCode[]).map((code) => (
+                  <option key={code} value={code}>
+                    {LANGUAGE_META[code].nativeLabel} · {LANGUAGE_META[code].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {/* Currency Switcher */}
+            <select
+              aria-label="Currency"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+              className="rounded-xl border border-[#E8E2E0] bg-white px-2.5 py-1.5 text-xs font-mono-num font-medium text-[#1E1818] focus:outline-none cursor-pointer min-h-[38px]"
+            >
+              {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+
+            <PWAInstallButton t={t.pwa} />
+
+            <button
+              type="button"
+              onClick={() => setAccountModalOpen(true)}
+              aria-label={t.navAccount}
+              className="lg:hidden inline-flex items-center justify-center rounded-xl border border-[#E8E2E0] bg-white p-2 text-[#1E1818] min-h-[38px] min-w-[38px]"
+            >
+              <User className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Desktop Split-Screen Layout / Mobile Canvas First */}
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_390px] gap-6 items-start">
+          {/* Desktop Left Tool Rail */}
+          <aside className="hidden lg:block rounded-3xl border border-[#E8E2E0] bg-white/85 backdrop-blur-md p-3 space-y-1">
+            {TOOL_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTool === item.id;
+              const remaining = item.isPro
+                ? UsageTracker.getRemainingUses(usage, item.id as ProFeatureKey, isPro)
+                : Infinity;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTool(item.id, false)}
+                  className={`w-full flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-3 text-start transition-colors min-h-[48px] ${
+                    isActive
+                      ? 'bg-[#8C3B4D] text-white'
+                      : 'text-[#1E1818] hover:bg-[#FAF8F7]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-[#8C3B4D]'}`} />
+                    <span className="text-xs font-medium truncate">{t.tools[item.id].title}</span>
+                  </div>
+                  <span
+                    className={`font-mono-num text-[11px] shrink-0 ${
+                      isActive ? 'text-white/85' : 'text-[#6B5E5B]'
+                    }`}
+                  >
+                    {!item.isPro ? '∞' : isPro ? t.proBadge : `${remaining}/2`}
+                  </span>
+                </button>
+              );
+            })}
+          </aside>
+
+          {/* Center High-Resolution Interactive Canvas */}
+          <section className="rounded-3xl border border-[#E8E2E0] bg-white/80 backdrop-blur-md p-4 sm:p-6 flex flex-col items-center justify-between min-h-[430px] lg:min-h-[600px]">
+            <NailCanvas
+              state={studio}
+              onSelectFinger={(finger) => setStudio((s) => ({ ...s, selectedFinger: finger }))}
+              onSelectToe={(toe) => setStudio((s) => ({ ...s, selectedToe: toe }))}
+              onChangeCanvasMode={(mode) => setStudio((s) => ({ ...s, activeCanvas: mode }))}
+              t={t}
+            />
+
+            {/* Unboxed Live Spec Readout Bar */}
+            <div className="w-full mt-4 pt-3 border-t border-[#E8E2E0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B5E5B]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="w-4 h-4 rounded-full border border-black/15 shrink-0"
+                  style={{ backgroundColor: activeDesign.color }}
+                />
+                <span className="font-medium text-[#1E1818] truncate">
+                  {activeDesign.brandLabel || activeDesign.color}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="whitespace-nowrap">{t.finishes[activeDesign.finish]}</span>
+              </div>
+              <div className="font-mono-num whitespace-nowrap">
+                {t.shapes[studio.shape]} · {t.lengths[studio.length]}
+              </div>
+            </div>
+          </section>
+
+          {/* Desktop Right Inspector Panel */}
+          <aside className="hidden lg:block rounded-3xl border border-[#E8E2E0] bg-white/90 backdrop-blur-md p-6">
+            <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#E8E2E0]">
+              <h2 className="font-display text-2xl font-semibold text-[#1E1818]">
+                {t.tools[activeTool].title}
+              </h2>
+              {TOOL_ITEMS.find((i) => i.id === activeTool)?.isPro && (
+                <span className="text-xs font-mono-num font-medium text-[#8C3B4D]">
+                  {isPro
+                    ? t.proActive
+                    : `${UsageTracker.getRemainingUses(usage, activeTool as ProFeatureKey, isPro)}/2`}
+                </span>
+              )}
+            </div>
+            {renderActivePanel()}
+          </aside>
+        </div>
+      </main>
+
+      {/* Mobile Bottom Sheet Studio Toolbar */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe">
+        <div className="rounded-t-3xl border-t border-[#E8E2E0] bg-white/95 backdrop-blur-xl shadow-[0_-12px_32px_rgba(30,24,24,0.10)]">
+          {/* Grab Handle & Toggle Row */}
+          <div
+            onTouchStart={(e) => {
+              sheetDragStartY.current = e.touches[0].clientY;
+            }}
+            onTouchEnd={(e) => {
+              if (sheetDragStartY.current === null) return;
+              const delta = e.changedTouches[0].clientY - sheetDragStartY.current;
+              if (delta < -25) setMobileSheetOpen(true);
+              else if (delta > 25) setMobileSheetOpen(false);
+              sheetDragStartY.current = null;
+            }}
+            className="px-4 pt-2 pb-1.5 flex items-center justify-between"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                triggerTactile(6);
+                setMobileSheetOpen((v) => !v);
+              }}
+              aria-label="Toggle studio drawer"
+              className="flex items-center gap-2 text-xs font-semibold text-[#1E1818] min-h-[34px]"
+            >
+              <span>{t.tools[activeTool].title}</span>
+              {mobileSheetOpen ? <ChevronDown className="w-4 h-4 text-[#6B5E5B]" /> : <ChevronUp className="w-4 h-4 text-[#8C3B4D]" />}
+            </button>
+
+            <div className="w-10 h-1 rounded-full bg-[#D8D0CE] mx-auto" />
+
+            <span className="font-mono-num text-[11px] text-[#6B5E5B]">
+              {TOOL_ITEMS.find((i) => i.id === activeTool)?.isPro
+                ? isPro
+                  ? t.proBadge
+                  : `${UsageTracker.getRemainingUses(usage, activeTool as ProFeatureKey, isPro)}/2`
+                : t.freePlan}
+            </span>
+          </div>
+
+          {/* Expanded Tool Panel Content */}
+          {mobileSheetOpen && (
+            <div className="max-h-[54vh] overflow-y-auto studio-scroll px-4 pt-2 pb-4 border-t border-[#E8E2E0]/70">
+              {renderActivePanel()}
+            </div>
+          )}
+
+          {/* Horizontal Thumb-Zone Tool Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto studio-scroll px-3 py-2 border-t border-[#E8E2E0]">
+            {TOOL_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTool === item.id;
+              const remaining = item.isPro
+                ? UsageTracker.getRemainingUses(usage, item.id as ProFeatureKey, isPro)
+                : Infinity;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTool(item.id, true)}
+                  className={`flex flex-col items-center justify-center rounded-xl px-3 py-1.5 shrink-0 min-h-[46px] min-w-[74px] transition-colors ${
+                    isActive
+                      ? 'bg-[#8C3B4D] text-white'
+                      : 'bg-[#FAF8F7] text-[#6B5E5B]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1">
+                    <Icon className="w-3.5 h-3.5" />
+                    {item.isPro && !isPro && (
+                      <span className={`font-mono-num text-[10px] ${isActive ? 'text-white/90' : 'text-[#8C3B4D]'}`}>
+                        {remaining}/2
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] font-medium mt-0.5 whitespace-nowrap max-w-[82px] truncate">
+                    {t.tools[item.id].title}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Single $6/mo Pro Upgrade Modal */}
+      <UpgradeModal
+        isOpen={upgradeModalOpen}
+        triggeredFeature={triggeredFeature}
+        currency={currency}
+        isLoading={checkoutBusy}
+        onClose={() => {
+          setUpgradeModalOpen(false);
+          setTriggeredFeature(null);
+        }}
+        onStartCheckout={handleStartCheckout}
+        onActivateDemoPro={handleActivateDemoPro}
+        t={t}
+      />
+
+      {/* Account, Brand Name & Trial Sync Modal */}
+      <AccountModal
+        isOpen={accountModalOpen}
+        brandName={studio.brandName}
+        session={session}
+        isPro={isPro}
+        stripeConfigured={stripeConfigured}
+        usage={usage}
+        onClose={() => setAccountModalOpen(false)}
+        onChangeBrandName={(brandName) => setStudio((s) => ({ ...s, brandName }))}
+        onSignIn={handleSignIn}
+        onSignOut={handleSignOut}
+        onResetTrials={handleResetTrials}
+        onToggleDemoPro={handleToggleDemoPro}
+        t={t}
+      />
+    </div>
+  );
+}

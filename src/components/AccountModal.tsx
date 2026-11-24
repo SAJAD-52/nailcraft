@@ -1,0 +1,192 @@
+import React, { useState } from 'react';
+import { RotateCcw, X } from 'lucide-react';
+import { TranslationDict } from '../i18n/translations';
+import { isSupabaseConfigured } from '../services/supabaseService';
+import { FeatureUsageMap, FREE_USES_PER_PRO_FEATURE, PRO_FEATURE_KEYS, UsageTracker } from '../services/usageTracker';
+import { UserSession } from '../types/studio';
+
+interface AccountModalProps {
+  isOpen: boolean;
+  brandName: string;
+  session: UserSession | null;
+  isPro: boolean;
+  stripeConfigured: boolean;
+  usage: FeatureUsageMap;
+  onClose: () => void;
+  onChangeBrandName: (name: string) => void;
+  onSignIn: (email: string, password: string) => Promise<{ error?: string }>;
+  onSignOut: () => Promise<void>;
+  onResetTrials: () => void;
+  onToggleDemoPro: (next: boolean) => void;
+  t: TranslationDict;
+}
+
+export const AccountModal: React.FC<AccountModalProps> = ({
+  isOpen,
+  brandName,
+  session,
+  isPro,
+  stripeConfigured,
+  usage,
+  onClose,
+  onChangeBrandName,
+  onSignIn,
+  onSignOut,
+  onResetTrials,
+  onToggleDemoPro,
+  t,
+}) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handleAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    const res = await onSignIn(email, password);
+    setBusy(false);
+    if (res.error) setError(res.error);
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-sm p-0 sm:p-4"
+    >
+      <div className="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto studio-scroll rounded-t-3xl sm:rounded-3xl bg-white border border-[#E8E2E0] shadow-2xl p-6 space-y-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-display text-2xl font-semibold text-[#1E1818]">{t.accountModal.title}</h2>
+            <p className="text-xs text-[#6B5E5B] mt-1">{t.accountModal.subtitle}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl text-[#6B5E5B] hover:bg-[#FAF8F7] min-h-[40px] min-w-[40px] flex items-center justify-center"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Customizable Studio Brand Name */}
+        <div>
+          <label className="block text-xs font-semibold text-[#1E1818] mb-1.5">{t.accountModal.brandNameLabel}</label>
+          <input
+            type="text"
+            value={brandName}
+            onChange={(e) => onChangeBrandName(e.target.value)}
+            maxLength={32}
+            className="w-full rounded-xl border border-[#E8E2E0] bg-[#FAF8F7] px-3.5 py-2.5 text-sm text-[#1E1818] min-h-[44px]"
+          />
+        </div>
+
+        {/* Auth Form or Active Session */}
+        <div className="rounded-2xl border border-[#E8E2E0] bg-[#FAF8F7] p-4 space-y-3">
+          {session ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-[#1E1818] truncate">{session.displayName}</div>
+                <div className="text-xs text-[#6B5E5B] truncate">{session.email}</div>
+              </div>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="rounded-xl border border-[#E8E2E0] bg-white px-3.5 py-2 text-xs font-medium text-[#1E1818] hover:border-[#8C3B4D] min-h-[40px]"
+              >
+                {t.accountModal.signOutBtn}
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleAuth} className="space-y-2.5">
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t.accountModal.signInEmail}
+                className="w-full rounded-xl border border-[#E8E2E0] bg-white px-3 py-2 text-xs text-[#1E1818] min-h-[42px]"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t.accountModal.signInPassword}
+                className="w-full rounded-xl border border-[#E8E2E0] bg-white px-3 py-2 text-xs text-[#1E1818] min-h-[42px]"
+              />
+              {error && <p className="text-xs text-[#8C3B4D]">{error}</p>}
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full rounded-xl bg-[#1E1818] py-2.5 text-xs font-semibold text-white hover:bg-[#332A2A] transition-colors min-h-[42px]"
+              >
+                {t.accountModal.signInBtn}
+              </button>
+            </form>
+          )}
+          <p className="text-[11px] text-[#6B5E5B] leading-relaxed">{t.accountModal.demoAccountHint}</p>
+        </div>
+
+        {/* Cloud & Payment Integration Readiness */}
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          <div className="rounded-xl border border-[#E8E2E0] p-3">
+            <div className="text-[#6B5E5B]">{t.accountModal.supabaseStatus}</div>
+            <div className="mt-1 font-semibold text-[#1E1818]">
+              {isSupabaseConfigured ? t.accountModal.connected : t.accountModal.localDemoMode}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#E8E2E0] p-3">
+            <div className="text-[#6B5E5B]">{t.accountModal.stripeStatus}</div>
+            <div className="mt-1 font-semibold text-[#1E1818]">
+              {stripeConfigured ? t.accountModal.connected : t.accountModal.localDemoMode}
+            </div>
+          </div>
+        </div>
+
+        {/* Pro Feature Trial Status + Reset */}
+        <div className="space-y-3 pt-2 border-t border-[#E8E2E0]">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-[#1E1818]">{t.accountModal.trialStatusTitle}</h3>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onToggleDemoPro(!isPro)}
+                className="text-xs font-medium text-[#8C3B4D] hover:underline"
+              >
+                {isPro ? t.freePlan : t.proActive}
+              </button>
+              <button
+                type="button"
+                onClick={onResetTrials}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#6B5E5B] hover:text-[#1E1818]"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{t.accountModal.resetTrialsBtn}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="divide-y divide-[#E8E2E0] border border-[#E8E2E0] rounded-xl">
+            {PRO_FEATURE_KEYS.map((key) => {
+              const left = UsageTracker.getRemainingUses(usage, key, isPro);
+              return (
+                <div key={key} className="flex items-center justify-between px-3 py-2 text-xs">
+                  <span className="text-[#1E1818] truncate">{t.tools[key].title}</span>
+                  <span className="font-mono-num text-[#6B5E5B] shrink-0">
+                    {isPro ? t.unlimited : `${left}/${FREE_USES_PER_PRO_FEATURE}`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
