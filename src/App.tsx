@@ -131,6 +131,7 @@ export default function App() {
   const [customCanvases, setCustomCanvases] = useState<UserCustomCanvases>({});
   const [photoModalOpen, setPhotoModalOpen] = useState<boolean>(false);
   const [photoModalKind, setPhotoModalKind] = useState<'hand' | 'foot'>('hand');
+  const [techCardSourceId, setTechCardSourceId] = useState<string>('live');
 
   const sheetDragStartY = useRef<number | null>(null);
 
@@ -273,6 +274,11 @@ export default function App() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     }
+  };
+
+  const openTechCardFor = (sourceId = 'live') => {
+    setTechCardSourceId(sourceId);
+    handleSelectTool('tech_card', typeof window !== 'undefined' && window.innerWidth < 1024);
   };
 
   // Pro Action Handlers
@@ -517,6 +523,7 @@ export default function App() {
               setPhotoModalKind(kind);
               setPhotoModalOpen(true);
             }}
+            onOpenTechCard={() => openTechCardFor('live')}
             t={t}
           />
         );
@@ -529,6 +536,7 @@ export default function App() {
             remainingUses={UsageTracker.getRemainingUses(usage, 'finish_mixer', isPro)}
             isPro={isPro}
             onApplyFinishMix={handleApplyFinishMix}
+            onOpenTechCard={() => openTechCardFor('live')}
             t={t}
           />
         );
@@ -539,6 +547,7 @@ export default function App() {
             remainingUses={UsageTracker.getRemainingUses(usage, 'brand_shades', isPro)}
             isPro={isPro}
             onApplyShade={handleApplyBrandShade}
+            onOpenTechCard={() => openTechCardFor('live')}
             t={t}
           />
         );
@@ -548,6 +557,7 @@ export default function App() {
             remainingUses={UsageTracker.getRemainingUses(usage, 'moodboards', isPro)}
             isPro={isPro}
             onApplyPreset={handleApplyMoodboard}
+            onOpenTechCard={(sourceId) => openTechCardFor(sourceId)}
             t={t}
           />
         );
@@ -555,6 +565,10 @@ export default function App() {
         return (
           <TechCardPanel
             state={studio}
+            savedDesigns={savedDesigns}
+            pressOnProfile={pressOnProfile}
+            selectedSourceId={techCardSourceId}
+            onChangeSourceId={setTechCardSourceId}
             remainingUses={UsageTracker.getRemainingUses(usage, 'tech_card', isPro)}
             isPro={isPro}
             onConsumeExport={() => consumeProFeature('tech_card')}
@@ -570,6 +584,7 @@ export default function App() {
             onChangeCanvasMode={(mode) => setStudio((s) => ({ ...s, activeCanvas: mode }))}
             onSyncPedicureFromHand={handleSyncPedicure}
             onUpdatePedicure={handleUpdatePedicure}
+            onOpenTechCard={() => openTechCardFor('live')}
             t={t}
           />
         );
@@ -606,6 +621,7 @@ export default function App() {
             onDeleteDesign={handleDeleteDesign}
             onAddEvent={handleAddEvent}
             onDeleteEvent={handleDeleteEvent}
+            onOpenTechCard={(sourceId) => openTechCardFor(sourceId)}
             t={t}
           />
         );

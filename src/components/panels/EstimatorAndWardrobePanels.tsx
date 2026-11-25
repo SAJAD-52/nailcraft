@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, Clock, Trash2 } from 'lucide-react';
+import { Calendar, Clock, Receipt, Trash2 } from 'lucide-react';
 import { TranslationDict } from '../../i18n/translations';
 import { CurrencyCode, NailEventItem, NailLength, SavedDesign, StudioState } from '../../types/studio';
 import { formatCurrencyRange } from '../../utils/currency';
@@ -184,6 +184,7 @@ interface WardrobeCountdownPanelProps {
   onDeleteDesign: (id: string) => void;
   onAddEvent: (title: string, eventDate: string) => void;
   onDeleteEvent: (id: string) => void;
+  onOpenTechCard?: (sourceId: string) => void;
   t: TranslationDict;
 }
 
@@ -197,6 +198,7 @@ export const WardrobeCountdownPanel: React.FC<WardrobeCountdownPanelProps> = ({
   onDeleteDesign,
   onAddEvent,
   onDeleteEvent,
+  onOpenTechCard,
   t,
 }) => {
   const [designTitle, setDesignTitle] = useState('');
@@ -331,6 +333,20 @@ export const WardrobeCountdownPanel: React.FC<WardrobeCountdownPanelProps> = ({
                   >
                     {t.wardrobe.loadLook}
                   </button>
+                  {onOpenTechCard && (
+                    <button
+                      type="button"
+                      title={t.techCard.generateCardForThis}
+                      aria-label={t.techCard.generateCardForThis}
+                      onClick={() => {
+                        triggerTactile(8);
+                        onOpenTechCard(`saved:${d.id}`);
+                      }}
+                      className="p-2 rounded-lg text-[#8C3B4D] hover:bg-[#8C3B4D]/10 min-h-[36px] min-w-[36px] flex items-center justify-center"
+                    >
+                      <Receipt className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label="Delete"

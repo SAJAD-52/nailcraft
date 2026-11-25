@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Ruler } from 'lucide-react';
+import { Check, Receipt, Ruler } from 'lucide-react';
 import { BASIC_COLORS, mmToPressOnSize } from '../../data/catalog';
 import { TranslationDict } from '../../i18n/translations';
 import { FingerId, FinishType, PressOnProfile, StudioState } from '../../types/studio';
@@ -12,6 +12,7 @@ interface ManiPediPanelProps {
   onChangeCanvasMode: (mode: 'hand' | 'foot' | 'split') => void;
   onSyncPedicureFromHand: () => void;
   onUpdatePedicure: (color: string, finish: FinishType) => void;
+  onOpenTechCard?: () => void;
   t: TranslationDict;
 }
 
@@ -22,6 +23,7 @@ export const ManiPediPanel: React.FC<ManiPediPanelProps> = ({
   onChangeCanvasMode,
   onSyncPedicureFromHand,
   onUpdatePedicure,
+  onOpenTechCard,
   t,
 }) => {
   const activeToe =
@@ -118,6 +120,20 @@ export const ManiPediPanel: React.FC<ManiPediPanelProps> = ({
           </button>
         ))}
       </div>
+
+      {onOpenTechCard && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerTactile(6);
+            onOpenTechCard();
+          }}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#E8E2E0] bg-[#FAF8F7] py-2.5 px-3 text-xs font-semibold text-[#8C3B4D] hover:border-[#8C3B4D]/50 transition-colors min-h-[42px]"
+        >
+          <Receipt className="w-3.5 h-3.5" />
+          <span>{t.techCard.generateCardForThis}</span>
+        </button>
+      )}
     </div>
   );
 };

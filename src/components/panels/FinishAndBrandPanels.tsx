@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Search } from 'lucide-react';
+import { Check, Receipt, Search } from 'lucide-react';
 import { BRAND_SHADES } from '../../data/catalog';
 import { TranslationDict } from '../../i18n/translations';
 import { BrandShade, FinishType, FrenchStyle, NailDesign } from '../../types/studio';
@@ -10,6 +10,7 @@ interface FinishMixerPanelProps {
   remainingUses: number;
   isPro: boolean;
   onApplyFinishMix: (patch: Partial<NailDesign>) => void;
+  onOpenTechCard?: () => void;
   t: TranslationDict;
 }
 
@@ -18,6 +19,7 @@ export const FinishMixerPanel: React.FC<FinishMixerPanelProps> = ({
   remainingUses,
   isPro,
   onApplyFinishMix,
+  onOpenTechCard,
   t,
 }) => {
   const [draft, setDraft] = useState<NailDesign>(activeDesign);
@@ -221,6 +223,20 @@ export const FinishMixerPanel: React.FC<FinishMixerPanelProps> = ({
       >
         {t.finishMixer.applyToCanvas}
       </button>
+
+      {onOpenTechCard && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerTactile(6);
+            onOpenTechCard();
+          }}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#E8E2E0] bg-[#FAF8F7] py-2.5 px-3 text-xs font-semibold text-[#8C3B4D] hover:border-[#8C3B4D]/50 transition-colors min-h-[42px]"
+        >
+          <Receipt className="w-3.5 h-3.5" />
+          <span>{t.techCard.generateCardForThis}</span>
+        </button>
+      )}
     </div>
   );
 };
@@ -230,6 +246,7 @@ interface BrandShadesPanelProps {
   remainingUses: number;
   isPro: boolean;
   onApplyShade: (shade: BrandShade) => void;
+  onOpenTechCard?: () => void;
   t: TranslationDict;
 }
 
@@ -238,6 +255,7 @@ export const BrandShadesPanel: React.FC<BrandShadesPanelProps> = ({
   remainingUses,
   isPro,
   onApplyShade,
+  onOpenTechCard,
   t,
 }) => {
   const [brandFilter, setBrandFilter] = useState<'ALL' | 'OPI' | 'DND' | 'Gelish' | 'CND'>('ALL');
@@ -338,6 +356,20 @@ export const BrandShadesPanel: React.FC<BrandShadesPanelProps> = ({
           })
         )}
       </div>
+
+      {onOpenTechCard && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerTactile(6);
+            onOpenTechCard();
+          }}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#E8E2E0] bg-[#FAF8F7] py-2.5 px-3 text-xs font-semibold text-[#8C3B4D] hover:border-[#8C3B4D]/50 transition-colors min-h-[42px]"
+        >
+          <Receipt className="w-3.5 h-3.5" />
+          <span>{t.techCard.generateCardForThis}</span>
+        </button>
+      )}
     </div>
   );
 };

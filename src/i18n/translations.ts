@@ -142,6 +142,17 @@ export interface TranslationDict {
     cycleDays: string;
     nextRefillDue: string;
     daysRemaining: string;
+    designSource: string;
+    sourceLive: string;
+    sourceWardrobeGroup: string;
+    sourceMoodboardsGroup: string;
+    cardScope: string;
+    scopeHand: string;
+    scopeFoot: string;
+    scopeBoth: string;
+    pedicureShade: string;
+    pressOnSizes: string;
+    generateCardForThis: string;
   };
   maniPedi: {
     viewMode: string;
@@ -379,6 +390,17 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       cycleDays: 'Refill Cycle',
       nextRefillDue: 'Next Recommended Refill',
       daysRemaining: 'days left',
+      designSource: 'Design to Generate Card For',
+      sourceLive: 'Current Studio Canvas',
+      sourceWardrobeGroup: 'Saved Wardrobe Looks',
+      sourceMoodboardsGroup: 'Curated Moodboards',
+      cardScope: 'Card Scope',
+      scopeHand: 'Manicure',
+      scopeFoot: 'Pedicure',
+      scopeBoth: 'Mani + Pedi',
+      pedicureShade: 'Pedicure Shade',
+      pressOnSizes: 'Include Press-On Sizes',
+      generateCardForThis: 'Salon Card for This Design',
     },
     maniPedi: {
       viewMode: 'Canvas View',
@@ -620,6 +642,17 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       cycleDays: 'Cycle de pose',
       nextRefillDue: 'Prochain remplissage conseillé',
       daysRemaining: 'jours restants',
+      designSource: 'Design pour la fiche',
+      sourceLive: 'Atelier en direct (Actuel)',
+      sourceWardrobeGroup: 'Garde-robe enregistrée',
+      sourceMoodboardsGroup: 'Moodboards',
+      cardScope: 'Périmètre de la fiche',
+      scopeHand: 'Manucure',
+      scopeFoot: 'Pédicure',
+      scopeBoth: 'Mani + Pédi',
+      pedicureShade: 'Teinte Pédicure',
+      pressOnSizes: 'Inclure tailles Press-On',
+      generateCardForThis: 'Fiche salon pour ce design',
     },
     maniPedi: {
       viewMode: 'Vue Studio',
@@ -861,6 +894,17 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       cycleDays: 'Ciclo de retoque',
       nextRefillDue: 'Próximo retoque sugerido',
       daysRemaining: 'días restantes',
+      designSource: 'Diseño para generar ficha',
+      sourceLive: 'Lienzo actual del estudio',
+      sourceWardrobeGroup: 'Diseños guardados',
+      sourceMoodboardsGroup: 'Moodboards',
+      cardScope: 'Alcance de la ficha',
+      scopeHand: 'Manicura',
+      scopeFoot: 'Pedicura',
+      scopeBoth: 'Mani + Pedi',
+      pedicureShade: 'Tono Pedicura',
+      pressOnSizes: 'Incluir tallas Press-On',
+      generateCardForThis: 'Ficha salón de este diseño',
     },
     maniPedi: {
       viewMode: 'Vista del Lienzo',
@@ -1102,6 +1146,17 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       cycleDays: 'فترة التجديد',
       nextRefillDue: 'الموعد المقترح للرتوش',
       daysRemaining: 'يوم متبقي',
+      designSource: 'اختاري التصميم لتوليد البطاقة',
+      sourceLive: 'التصميم الحالي على اللوحة',
+      sourceWardrobeGroup: 'تصاميم الخزانة المحفوظة',
+      sourceMoodboardsGroup: 'لوحات الإلهام',
+      cardScope: 'نطاق البطاقة',
+      scopeHand: 'اليد',
+      scopeFoot: 'القدم',
+      scopeBoth: 'اليد + القدم',
+      pedicureShade: 'درجة القدم',
+      pressOnSizes: 'إرفاق مقاسات الأظافر (Press-On)',
+      generateCardForThis: 'بطاقة الصالون لهذا التصميم',
     },
     maniPedi: {
       viewMode: 'عرض اللوحة',

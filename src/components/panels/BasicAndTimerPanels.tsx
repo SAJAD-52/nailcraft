@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { Camera, Check, Pause, Play, Receipt, RotateCcw, SkipForward } from 'lucide-react';
 import { BASIC_COLORS, CARE_TIMER_PHASES, SKIN_TONES } from '../../data/catalog';
 import { TranslationDict } from '../../i18n/translations';
 import { NailDesign, NailLength, NailShape, StudioState } from '../../types/studio';
@@ -14,6 +14,7 @@ interface BasicStudioPanelProps {
   onApplyColor: (color: string, label?: string) => void;
   onResetCanvas: () => void;
   onOpenCustomPhotoModal?: (kind: 'hand' | 'foot') => void;
+  onOpenTechCard?: () => void;
   t: TranslationDict;
 }
 
@@ -26,6 +27,7 @@ export const BasicStudioPanel: React.FC<BasicStudioPanelProps> = ({
   onApplyColor,
   onResetCanvas,
   onOpenCustomPhotoModal,
+  onOpenTechCard,
   t,
 }) => {
   const shapes: NailShape[] = ['almond', 'coffin', 'square', 'oval', 'stiletto', 'squoval'];
@@ -192,6 +194,20 @@ export const BasicStudioPanel: React.FC<BasicStudioPanelProps> = ({
           })}
         </div>
       </div>
+
+      {onOpenTechCard && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerTactile(6);
+            onOpenTechCard();
+          }}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#E8E2E0] bg-[#FAF8F7] py-2.5 px-3 text-xs font-semibold text-[#8C3B4D] hover:border-[#8C3B4D]/50 transition-colors min-h-[42px]"
+        >
+          <Receipt className="w-3.5 h-3.5" />
+          <span>{t.techCard.generateCardForThis}</span>
+        </button>
+      )}
     </div>
   );
 };
