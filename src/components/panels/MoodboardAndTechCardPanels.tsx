@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Check, Copy, Download, Receipt } from 'lucide-react';
-import { mmToPressOnSize, MOODBOARD_PRESETS } from '../../data/catalog';
+import { mmToPressOnSize, MOODBOARD_PRESETS, SKIN_TONES } from '../../data/catalog';
 import { TranslationDict } from '../../i18n/translations';
 import {
   FingerId,
@@ -14,6 +14,7 @@ import {
   ToeId,
 } from '../../types/studio';
 import { triggerTactile } from '../../utils/haptics';
+import { SingleNailPlate } from '../NailCanvas';
 
 interface MoodboardPanelProps {
   remainingUses: number;
@@ -116,6 +117,7 @@ interface TechCardPanelProps {
 interface ResolvedCardSpec {
   sourceLabel: string;
   brandName: string;
+  skinToneId: string;
   shape: NailShape;
   length: NailLength;
   nails: Record<FingerId, NailDesign>;
@@ -126,6 +128,195 @@ interface ResolvedCardSpec {
 
 const FINGER_KEYS: FingerId[] = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 const TOE_KEYS: ToeId[] = ['big', 'second', 'middle', 'fourth', 'pinky'];
+
+function traceCanvasNailPath(
+  ctx: CanvasRenderingContext2D,
+  shape: NailShape,
+  cx: number,
+  cuticleY: number,
+  w: number,
+  h: number
+) {
+  const hw = w / 2;
+  const tipY = cuticleY - h;
+  const baseY = cuticleY - h * 0.05;
+  const cDepth = h * 0.12;
+
+  ctx.beginPath();
+  ctx.moveTo(cx - hw, baseY);
+  ctx.bezierCurveTo(cx - hw * 0.92, cuticleY + cDepth, cx + hw * 0.92, cuticleY + cDepth, cx + hw, baseY);
+
+  switch (shape) {
+    case 'almond':
+      ctx.lineTo(cx + hw * 0.95, tipY + h * 0.45);
+      ctx.bezierCurveTo(cx + hw * 0.85, tipY + h * 0.14, cx + hw * 0.36, tipY, cx, tipY);
+      ctx.bezierCurveTo(cx - hw * 0.36, tipY, cx - hw * 0.85, tipY + h * 0.14, cx - hw * 0.95, tipY + h * 0.45);
+      break;
+    case 'stiletto':
+      ctx.lineTo(cx + hw * 0.9, tipY + h * 0.56);
+      ctx.quadraticCurveTo(cx + hw * 0.42, tipY + h * 0.16, cx, tipY - 3);
+      ctx.quadraticCurveTo(cx - hw * 0.42, tipY + h * 0.16, cx - hw * 0.9, tipY + h * 0.56);
+      break;
+    case 'coffin': {
+      const tipW = hw * 0.5;
+      ctx.lineTo(cx + hw * 0.94, tipY + h * 0.4);
+      ctx.lineTo(cx + tipW, tipY + 3);
+      ctx.quadraticCurveTo(cx, tipY, cx - tipW, tipY + 3);
+      ctx.lineTo(cx - hw * 0.94, tipY + h * 0.4);
+      break;
+    }
+    case 'square':
+    case 'squoval': {
+      const r = shape === 'square' ? Math.min(7, hw * 0.28) : hw * 0.38;
+      ctx.lineTo(cx + hw, tipY + r);
+      ctx.quadraticCurveTo(cx + hw, tipY, cx + hw - r, tipY);
+      ctx.lineTo(cx - hw + r, tipY);
+      ctx.quadraticCurveTo(cx - hw, tipY, cx - hw, tipY + r);
+      break;
+    }
+    case 'oval':
+    default:
+      ctx.lineTo(cx + hw, tipY + h * 0.32);
+      ctx.bezierCurveTo(cx + hw, tipY + h * 0.04, cx + hw * 0.48, tipY, cx, tipY);
+      ctx.bezierCurveTo(cx - hw * 0.48, tipY, cx - hw, tipY + h * 0.04, cx - hw, tipY + h * 0.32);
+      break;
+  }
+
+  ctx.closePath();
+}
+
+function drawCanvasNailArt(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cuticleY: number,
+  w: number,
+  h: number,
+  shape: NailShape,
+  design: NailDesign
+) {
+  const tipY = cuticleY - h;
+  const hw = w / 2;
+
+  ctx.save();
+  traceCanvasNailPath(ctx, shape, cx, cuticleY, w, h);
+  ctx.clip();
+
+  // 1. Base coat or vertical Ombre gradient
+  if (design.ombreEnabled) {
+    const grad = ctx.createLinearGradient(0, tipY, 0, cuticleY);
+    const stop = Math.min(0.9, Math.max(0.1, design.ombreRatio / 100));
+    grad.addColorStop(0, design.ombreColor);
+    grad.addColorStop(stop, design.color);
+    grad.addColorStop(1, design.color);
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = design.color;
+  }
+  ctx.fillRect(cx - hw - 4, tipY - 6, w + 8, h + 18);
+
+  // 2. French tip architecture
+  const tipDepthRatio = (design.frenchWidth / 100) * 0.82;
+  const tipBandY = tipY + h * tipDepthRatio;
+  if (design.frenchStyle === 'classic') {
+    ctx.fillStyle = design.frenchColor;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw - 4, tipY - 6);
+    ctx.lineTo(cx + hw + 4, tipY - 6);
+    ctx.lineTo(cx + hw + 4, tipBandY + 8);
+    ctx.quadraticCurveTo(cx, tipBandY - 12, cx - hw - 4, tipBandY + 8);
+    ctx.closePath();
+    ctx.fill();
+  } else if (design.frenchStyle === 'micro') {
+    ctx.fillStyle = design.frenchColor;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw - 4, tipY - 6);
+    ctx.lineTo(cx + hw + 4, tipY - 6);
+    ctx.lineTo(cx + hw + 4, tipY + h * 0.14 + 4);
+    ctx.quadraticCurveTo(cx, tipY + h * 0.08, cx - hw - 4, tipY + h * 0.14 + 4);
+    ctx.closePath();
+    ctx.fill();
+  } else if (design.frenchStyle === 'deep_v') {
+    ctx.fillStyle = design.frenchColor;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw - 4, tipY - 6);
+    ctx.lineTo(cx + hw + 4, tipY - 6);
+    ctx.lineTo(cx + hw + 4, tipBandY + 18);
+    ctx.lineTo(cx, tipY + h * 0.14);
+    ctx.lineTo(cx - hw - 4, tipBandY + 18);
+    ctx.closePath();
+    ctx.fill();
+  } else if (design.frenchStyle === 'double') {
+    ctx.fillStyle = design.frenchColor;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw - 4, tipY - 6);
+    ctx.lineTo(cx + hw + 4, tipY - 6);
+    ctx.lineTo(cx + hw + 4, tipY + h * 0.15 + 4);
+    ctx.quadraticCurveTo(cx, tipY + h * 0.08, cx - hw - 4, tipY + h * 0.15 + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = design.frenchColor;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw - 4, tipBandY + 7);
+    ctx.quadraticCurveTo(cx, tipBandY - 9, cx + hw + 4, tipBandY + 7);
+    ctx.stroke();
+  }
+
+  // 3. Cylindrical 3D shading
+  const curveGrad = ctx.createLinearGradient(cx - hw, 0, cx + hw, 0);
+  curveGrad.addColorStop(0, 'rgba(26,14,12,0.18)');
+  curveGrad.addColorStop(0.45, 'rgba(255,255,255,0.10)');
+  curveGrad.addColorStop(1, 'rgba(26,14,12,0.18)');
+  ctx.fillStyle = curveGrad;
+  ctx.fillRect(cx - hw - 4, tipY - 6, w + 8, h + 18);
+
+  // 4. Finish layers
+  if (design.finish === 'chrome') {
+    const chromeGrad = ctx.createLinearGradient(cx - hw, tipY, cx + hw, cuticleY);
+    const alpha = Math.max(0.25, design.chromeIntensity / 100);
+    chromeGrad.addColorStop(0, `rgba(255,255,255,${0.75 * alpha})`);
+    chromeGrad.addColorStop(0.45, `rgba(244,220,230,${0.25 * alpha})`);
+    chromeGrad.addColorStop(0.75, `rgba(255,247,235,${0.55 * alpha})`);
+    chromeGrad.addColorStop(1, `rgba(214,220,232,${0.3 * alpha})`);
+    ctx.fillStyle = chromeGrad;
+    ctx.fillRect(cx - hw - 4, tipY - 6, w + 8, h + 18);
+  } else if (design.finish === 'glitter') {
+    const pts = [
+      [-0.28, 0.2, 2.2],
+      [0.15, 0.28, 1.9],
+      [-0.1, 0.44, 2.5],
+      [0.24, 0.56, 2.0],
+      [-0.22, 0.7, 2.1],
+      [0.06, 0.8, 2.4],
+      [0.28, 0.36, 1.7],
+      [-0.3, 0.52, 1.8],
+    ];
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    pts.forEach(([rx, ry, r]) => {
+      ctx.beginPath();
+      ctx.arc(cx + rx * w, tipY + ry * h, r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (design.finish === 'glossy') {
+    const gloss = ctx.createLinearGradient(cx - hw, tipY, cx + hw, cuticleY);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.45)');
+    gloss.addColorStop(0.45, 'rgba(255,255,255,0.08)');
+    gloss.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gloss;
+    ctx.fillRect(cx - hw - 4, tipY - 6, w + 8, h + 18);
+  }
+
+  ctx.restore();
+
+  // Outer outline
+  ctx.save();
+  traceCanvasNailPath(ctx, shape, cx, cuticleY, w, h);
+  ctx.strokeStyle = 'rgba(30,24,24,0.16)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.restore();
+}
 
 export const TechCardPanel: React.FC<TechCardPanelProps> = ({
   state,
@@ -144,6 +335,8 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
   );
   const [includePressOn, setIncludePressOn] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyFallbackText, setCopyFallbackText] = useState<string | null>(null);
+  const [exportedPngUrl, setExportedPngUrl] = useState<string | null>(null);
   const [lastDate, setLastDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [cycleDays, setCycleDays] = useState(21);
 
@@ -155,6 +348,20 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
   const updateSourceId = (nextId: string) => {
     setInternalSourceId(nextId);
     onChangeSourceId?.(nextId);
+    setExportedPngUrl(null);
+    if (nextId.startsWith('saved:')) {
+      const id = nextId.slice('saved:'.length);
+      const found = savedDesigns.find((d) => d.id === id);
+      if (found) {
+        setScope(
+          found.state.activeCanvas === 'split'
+            ? 'both'
+            : found.state.activeCanvas === 'foot'
+              ? 'foot'
+              : 'hand'
+        );
+      }
+    }
   };
 
   const resolved: ResolvedCardSpec = useMemo(() => {
@@ -165,6 +372,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
         return {
           sourceLabel: found.title,
           brandName: found.state.brandName || state.brandName,
+          skinToneId: found.state.skinToneId || state.skinToneId,
           shape: found.state.shape,
           length: found.state.length,
           nails: found.state.nails,
@@ -198,6 +406,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
         return {
           sourceLabel: t.moodboards.items[preset.key].name,
           brandName: state.brandName,
+          skinToneId: state.skinToneId,
           shape: preset.shape,
           length: preset.length,
           nails,
@@ -211,6 +420,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
     return {
       sourceLabel: t.techCard.sourceLive,
       brandName: state.brandName,
+      skinToneId: state.skinToneId,
       shape: state.shape,
       length: state.length,
       nails: state.nails,
@@ -220,12 +430,18 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
     };
   }, [activeSourceId, savedDesigns, state, t]);
 
+  const skin = useMemo(
+    () => SKIN_TONES.find((s) => s.id === resolved.skinToneId) ?? SKIN_TONES[1],
+    [resolved.skinToneId]
+  );
+
   const primary = resolved.nails[resolved.primaryFinger];
   const accent = resolved.nails[resolved.accentFinger];
   const hasAccent =
     accent.color !== primary.color ||
     accent.finish !== primary.finish ||
-    accent.frenchStyle !== primary.frenchStyle;
+    accent.frenchStyle !== primary.frenchStyle ||
+    accent.ombreEnabled !== primary.ombreEnabled;
   const primaryToe = resolved.toes.big;
 
   const formatFinishSummary = (d: NailDesign) => {
@@ -282,24 +498,56 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
   const handleCopy = async () => {
     if (!onConsumeExport()) return;
     triggerTactile(10);
+    const text = buildSpecText();
+    setCopyFallbackText(null);
+
     try {
-      await navigator.clipboard.writeText(buildSpecText());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2200);
+        return;
+      }
     } catch {
-      // Fallback ignored
+      // Fall through to execCommand fallback (common inside embedded iframes)
     }
+
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.top = '-9999px';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      textarea.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2200);
+        return;
+      }
+    } catch {
+      // Fall through to visible manual copy box
+    }
+
+    setCopyFallbackText(text);
   };
 
   const handleDownloadPng = () => {
     if (!onConsumeExport()) return;
     triggerTactile(12);
 
+    const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
     const canvas = document.createElement('canvas');
     canvas.width = 960;
-    canvas.height = scope === 'both' ? 760 : 620;
+    canvas.height = scope === 'both' ? 780 : 640;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    ctx.direction = isRtl ? 'rtl' : 'ltr';
 
     ctx.fillStyle = '#FAF8F7';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -308,50 +556,59 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
     ctx.lineWidth = 3;
     ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
 
+    const edgeX = isRtl ? canvas.width - 56 : 56;
+    const oppositeX = isRtl ? 56 : canvas.width - 56;
+
+    ctx.textAlign = isRtl ? 'right' : 'left';
     ctx.fillStyle = '#8C3B4D';
     ctx.font = '600 18px sans-serif';
-    ctx.fillText(`${resolved.brandName.toUpperCase()} · ${resolved.sourceLabel}`, 56, 74);
+    ctx.fillText(`${resolved.brandName.toUpperCase()} · ${resolved.sourceLabel}`, edgeX, 74);
 
     ctx.fillStyle = '#1E1818';
-    ctx.font = '600 36px Georgia, serif';
-    ctx.fillText(t.techCard.cardTitle, 56, 120);
+    ctx.font = '600 34px Georgia, serif';
+    ctx.fillText(t.techCard.cardTitle, edgeX, 120);
 
-    let yCursor = 158;
+    let yCursor = 160;
 
     if (showHand) {
-      FINGER_KEYS.forEach((fk, i) => {
-        const x = 56 + i * 86;
-        ctx.fillStyle = resolved.nails[fk].color;
-        ctx.beginPath();
-        ctx.roundRect(x, yCursor, 68, 84, 34);
-        ctx.fill();
-        ctx.strokeStyle = '#D8D0CE';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+      const lengthMul =
+        resolved.length === 'short'
+          ? 74
+          : resolved.length === 'medium'
+            ? 88
+            : resolved.length === 'long'
+              ? 102
+              : 114;
 
+      FINGER_KEYS.forEach((fk, i) => {
+        const idx = isRtl ? FINGER_KEYS.length - 1 - i : i;
+        const cx = 110 + idx * 110;
+        const cuticleY = yCursor + lengthMul;
+        drawCanvasNailArt(ctx, cx, cuticleY, 54, lengthMul, resolved.shape, resolved.nails[fk]);
+
+        ctx.textAlign = 'center';
         ctx.fillStyle = '#6B5E5B';
-        ctx.font = '500 13px sans-serif';
-        ctx.fillText(t.fingers[fk], x + 8, yCursor + 106);
+        ctx.font = '500 14px sans-serif';
+        ctx.fillText(t.fingers[fk], cx, cuticleY + 26);
       });
-      yCursor += 136;
+      yCursor += lengthMul + 54;
     }
 
     if (showFoot) {
       TOE_KEYS.forEach((tk, i) => {
-        const x = 56 + i * 86;
-        ctx.fillStyle = resolved.toes[tk].color;
-        ctx.beginPath();
-        ctx.roundRect(x, yCursor, 68, 56, 20);
-        ctx.fill();
-        ctx.strokeStyle = '#D8D0CE';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        const idx = isRtl ? TOE_KEYS.length - 1 - i : i;
+        const cx = 110 + idx * 110;
+        const toeW = tk === 'big' ? 58 : 42;
+        const toeH = tk === 'big' ? 48 : 38;
+        const cuticleY = yCursor + 54;
+        drawCanvasNailArt(ctx, cx, cuticleY, toeW, toeH, 'squoval', resolved.toes[tk]);
 
+        ctx.textAlign = 'center';
         ctx.fillStyle = '#6B5E5B';
-        ctx.font = '500 12px sans-serif';
-        ctx.fillText(t.toes[tk], x + 8, yCursor + 76);
+        ctx.font = '500 13px sans-serif';
+        ctx.fillText(t.toes[tk], cx, cuticleY + 24);
       });
-      yCursor += 108;
+      yCursor += 102;
     }
 
     const lines: Array<[string, string]> = [];
@@ -372,14 +629,16 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
     lines.push([t.techCard.nextRefillDue, nextRefillDate]);
 
     lines.slice(0, 6).forEach(([label, val], idx) => {
-      const y = yCursor + 12 + idx * 46;
+      const y = yCursor + 12 + idx * 44;
       ctx.fillStyle = '#6B5E5B';
       ctx.font = '500 15px sans-serif';
-      ctx.fillText(label, 56, y);
+      ctx.textAlign = isRtl ? 'right' : 'left';
+      ctx.fillText(label, edgeX, y);
 
       ctx.fillStyle = '#1E1818';
-      ctx.font = '600 16px sans-serif';
-      ctx.fillText(val.slice(0, 64), 310, y);
+      ctx.font = '600 15px sans-serif';
+      ctx.textAlign = isRtl ? 'left' : 'right';
+      ctx.fillText(val.slice(0, 62), oppositeX, y);
 
       ctx.strokeStyle = '#E8E2E0';
       ctx.lineWidth = 1;
@@ -389,10 +648,35 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
       ctx.stroke();
     });
 
-    const link = document.createElement('a');
-    link.download = `nailcraft-salon-card-${Date.now()}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    const dataUrl = canvas.toDataURL('image/png');
+    setExportedPngUrl(dataUrl);
+
+    const filename = `nailcraft-salon-card-${Date.now()}.png`;
+    const triggerDownload = (href: string, revoke?: () => void) => {
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = href;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        if (link.parentNode) document.body.removeChild(link);
+        revoke?.();
+      }, 600);
+    };
+
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          const objUrl = URL.createObjectURL(blob);
+          triggerDownload(objUrl, () => URL.revokeObjectURL(objUrl));
+        } else {
+          triggerDownload(dataUrl);
+        }
+      }, 'image/png');
+    } else {
+      triggerDownload(dataUrl);
+    }
   };
 
   return (
@@ -450,6 +734,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
                 onClick={() => {
                   triggerTactile(6);
                   setScope(sc);
+                  setExportedPngUrl(null);
                 }}
                 className={`py-2 px-2 rounded-xl text-xs font-medium transition-colors min-h-[38px] ${
                   scope === sc
@@ -472,7 +757,10 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
             <input
               type="checkbox"
               checked={includePressOn}
-              onChange={(e) => setIncludePressOn(e.target.checked)}
+              onChange={(e) => {
+                setIncludePressOn(e.target.checked);
+                setExportedPngUrl(null);
+              }}
               className="accent-[#8C3B4D] w-4 h-4 rounded"
             />
             <span>{t.techCard.pressOnSizes}</span>
@@ -491,13 +779,22 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
         </div>
 
         {showHand && (
-          <div className="flex items-center gap-2 py-1">
+          <div className="grid grid-cols-5 gap-1.5 py-1">
             {FINGER_KEYS.map((fid) => (
-              <div key={fid} className="flex flex-col items-center gap-1 flex-1 min-w-0">
-                <span
-                  className="w-full h-8 rounded-t-full rounded-b-lg border border-black/10"
-                  style={{ backgroundColor: resolved.nails[fid].color }}
-                />
+              <div key={fid} className="flex flex-col items-center gap-1 min-w-0">
+                <svg viewBox="-16 -56 32 64" className="w-10 h-14 overflow-visible" aria-hidden="true">
+                  <SingleNailPlate
+                    idPrefix={`tech-hand-${fid}`}
+                    design={resolved.nails[fid]}
+                    shape={resolved.shape}
+                    length={resolved.length}
+                    width={24}
+                    baseHeight={25}
+                    isSelected={false}
+                    skin={skin}
+                    label={t.fingers[fid]}
+                  />
+                </svg>
                 <span className="text-[10px] text-[#6B5E5B] truncate max-w-full">{t.fingers[fid]}</span>
               </div>
             ))}
@@ -505,13 +802,22 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
         )}
 
         {showFoot && (
-          <div className="flex items-center gap-2 py-1">
+          <div className="grid grid-cols-5 gap-1.5 py-1">
             {TOE_KEYS.map((tid) => (
-              <div key={tid} className="flex flex-col items-center gap-1 flex-1 min-w-0">
-                <span
-                  className="w-full h-6 rounded-t-xl rounded-b-md border border-black/10"
-                  style={{ backgroundColor: resolved.toes[tid].color }}
-                />
+              <div key={tid} className="flex flex-col items-center gap-1 min-w-0">
+                <svg viewBox="-16 -24 32 32" className="w-9 h-8 overflow-visible" aria-hidden="true">
+                  <SingleNailPlate
+                    idPrefix={`tech-toe-${tid}`}
+                    design={resolved.toes[tid]}
+                    shape="squoval"
+                    length="short"
+                    width={tid === 'big' ? 24 : 18}
+                    baseHeight={tid === 'big' ? 18 : 14}
+                    isSelected={false}
+                    skin={skin}
+                    label={t.toes[tid]}
+                  />
+                </svg>
                 <span className="text-[10px] text-[#6B5E5B] truncate max-w-full">{t.toes[tid]}</span>
               </div>
             ))}
@@ -543,7 +849,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
                 <div className="py-2 flex justify-between gap-2">
                   <dt className="text-[#6B5E5B]">{t.techCard.accentFinger}</dt>
                   <dd className="font-medium text-[#1E1818] font-mono-num text-end">
-                    {accent.brandLabel || accent.color} · {t.finishes[accent.finish]}
+                    {accent.brandLabel || accent.color} · {formatFinishSummary(accent)}
                   </dd>
                 </div>
               )}
@@ -587,6 +893,39 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
             <span>{copied ? t.techCard.copied : t.techCard.copySummary}</span>
           </button>
         </div>
+
+        {exportedPngUrl && (
+          <div className="rounded-xl border border-[#E8E2E0] bg-white p-2.5 space-y-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                <Check className="w-3.5 h-3.5" />
+                PNG
+              </span>
+              <a
+                href={exportedPngUrl}
+                download={`nailcraft-salon-card-${Date.now()}.png`}
+                className="font-semibold text-[#8C3B4D] hover:underline"
+              >
+                {t.techCard.downloadPng}
+              </a>
+            </div>
+            <img
+              src={exportedPngUrl}
+              alt={t.techCard.cardTitle}
+              className="w-full rounded-lg border border-[#E8E2E0]"
+            />
+          </div>
+        )}
+
+        {copyFallbackText && (
+          <textarea
+            readOnly
+            rows={4}
+            value={copyFallbackText}
+            onFocus={(e) => e.currentTarget.select()}
+            className="w-full rounded-xl border border-[#E8E2E0] bg-white p-2.5 text-[11px] font-mono-num text-[#1E1818]"
+          />
+        )}
       </div>
 
       {/* Refill Tracker */}

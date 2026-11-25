@@ -229,6 +229,29 @@ export const FinishMixerPanel: React.FC<FinishMixerPanelProps> = ({
           type="button"
           onClick={() => {
             triggerTactile(6);
+            const hasDraftChanges =
+              draft.finish !== activeDesign.finish ||
+              draft.chromeIntensity !== activeDesign.chromeIntensity ||
+              draft.glitterDensity !== activeDesign.glitterDensity ||
+              draft.frenchStyle !== activeDesign.frenchStyle ||
+              draft.frenchColor !== activeDesign.frenchColor ||
+              draft.frenchWidth !== activeDesign.frenchWidth ||
+              draft.ombreEnabled !== activeDesign.ombreEnabled ||
+              draft.ombreColor !== activeDesign.ombreColor ||
+              draft.ombreRatio !== activeDesign.ombreRatio;
+            if (hasDraftChanges) {
+              onApplyFinishMix({
+                finish: draft.finish,
+                chromeIntensity: draft.chromeIntensity,
+                glitterDensity: draft.glitterDensity,
+                frenchStyle: draft.frenchStyle,
+                frenchColor: draft.frenchColor,
+                frenchWidth: draft.frenchWidth,
+                ombreEnabled: draft.ombreEnabled,
+                ombreColor: draft.ombreColor,
+                ombreRatio: draft.ombreRatio,
+              });
+            }
             onOpenTechCard();
           }}
           className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#E8E2E0] bg-[#FAF8F7] py-2.5 px-3 text-xs font-semibold text-[#8C3B4D] hover:border-[#8C3B4D]/50 transition-colors min-h-[42px]"
