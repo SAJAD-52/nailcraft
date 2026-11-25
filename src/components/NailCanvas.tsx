@@ -23,6 +23,7 @@ import { triggerTactile } from '../utils/haptics';
 interface NailCanvasProps {
   state: StudioState;
   customCanvases?: UserCustomCanvases;
+  compactPreview?: boolean;
   onSelectFinger: (finger: FingerId | 'all') => void;
   onSelectToe: (toe: ToeId | 'all') => void;
   onChangeCanvasMode?: (mode: 'hand' | 'foot' | 'split') => void;
@@ -344,6 +345,7 @@ export const SingleNailPlate: React.FC<SingleNailProps> = ({
 export const NailCanvas: React.FC<NailCanvasProps> = ({
   state,
   customCanvases,
+  compactPreview = false,
   onSelectFinger,
   onSelectToe,
   onChangeCanvasMode,
@@ -373,36 +375,51 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
       ? `translate(${(transform.offsetX / 300) * 100}%, ${(transform.offsetY / 400) * 100}%) scale(${transform.scale}) rotate(${transform.rotation}deg)`
       : undefined;
 
+    const isSplit = state.activeCanvas === 'split';
+    const stageSizeClass = compactPreview
+      ? isSplit
+        ? 'max-lg:w-[141px] max-lg:h-[188px] lg:w-full lg:max-w-[330px] lg:h-auto'
+        : 'max-lg:w-[165px] max-lg:h-[220px] lg:w-full lg:max-w-[360px] lg:h-auto'
+      : isSplit
+        ? 'w-full max-w-[170px] sm:max-w-[290px] lg:max-w-[330px]'
+        : 'w-full max-w-[320px] lg:max-w-[360px]';
+
     if (isCustom && !customTemplate) {
       return (
-        <div className="w-full max-w-[330px] aspect-[3/4] rounded-3xl border border-dashed border-[#D8CECB] bg-white/75 backdrop-blur-sm p-6 flex flex-col items-center justify-center text-center gap-3.5 shadow-sm">
-          <div className="w-12 h-12 rounded-2xl bg-[#8C3B4D]/10 text-[#8C3B4D] flex items-center justify-center">
-            <Camera className="w-6 h-6" />
+        <div
+          className={`${stageSizeClass} aspect-[3/4] rounded-3xl border border-dashed border-[#D8CECB] bg-white/75 backdrop-blur-sm ${
+            compactPreview ? 'p-3 gap-2' : 'p-6 gap-3.5'
+          } flex flex-col items-center justify-center text-center shadow-sm`}
+        >
+          <div className="w-10 h-10 lg:w-12 lg:h-12 rounded-2xl bg-[#8C3B4D]/10 text-[#8C3B4D] flex items-center justify-center shrink-0">
+            <Camera className="w-5 h-5 lg:w-6 lg:h-6" />
           </div>
-          <div className="space-y-1.5">
-            <h3 className="font-display text-lg font-semibold text-[#1E1818]">
+          <div className="space-y-1">
+            <h3 className="font-display text-sm lg:text-lg font-semibold text-[#1E1818]">
               {kind === 'hand' ? t.customPhoto.emptyHandTitle : t.customPhoto.emptyFootTitle}
             </h3>
-            <p className="text-xs text-[#6B5E5B] leading-relaxed max-w-[240px]">
-              {t.customPhoto.emptyHint}
-            </p>
+            {!compactPreview && (
+              <p className="text-xs text-[#6B5E5B] leading-relaxed max-w-[240px]">
+                {t.customPhoto.emptyHint}
+              </p>
+            )}
           </div>
-          <div className="flex flex-col gap-2 w-full max-w-[220px] mt-1">
+          <div className="flex flex-col gap-1.5 w-full max-w-[200px]">
             {onOpenCustomPhotoModal && (
               <button
                 type="button"
                 onClick={() => onOpenCustomPhotoModal(kind)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8C3B4D] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#732F3E] transition-colors min-h-[42px]"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#8C3B4D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#732F3E] transition-colors min-h-[38px]"
               >
-                <ImagePlus className="w-4 h-4" />
-                <span>{t.customPhoto.uploadBtn}</span>
+                <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.customPhoto.uploadBtn}</span>
               </button>
             )}
             {onChangeBackgroundMode && (
               <button
                 type="button"
                 onClick={() => onChangeBackgroundMode('studio')}
-                className="text-xs font-medium text-[#6B5E5B] hover:text-[#1E1818] py-1.5"
+                className="text-[11px] font-medium text-[#6B5E5B] hover:text-[#1E1818] py-1"
               >
                 {t.customPhoto.studioModel}
               </button>
@@ -414,7 +431,7 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
 
     return (
       <div
-        className="relative w-full max-w-[330px] lg:max-w-[360px] aspect-[3/4] rounded-3xl overflow-hidden bg-[#F4EFEA] border border-[#E8E2E0]/80 shadow-[0_18px_40px_rgba(30,24,24,0.10)] select-none"
+        className={`relative ${stageSizeClass} aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F4EFEA] border border-[#E8E2E0]/80 shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none`}
         onClick={() => (kind === 'hand' ? onSelectFinger('all') : onSelectToe('all'))}
       >
         {/* Realistic Human Hand / Foot Base Photo */}
@@ -530,14 +547,22 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
         )}
 
         {/* Finger Selector Strip */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+        <div
+          className={`mt-2 flex items-center gap-1.5 max-w-full ${
+            compactPreview
+              ? 'flex-nowrap overflow-x-auto studio-scroll px-1 lg:flex-wrap lg:justify-center'
+              : 'flex-wrap justify-center'
+          }`}
+        >
           <button
             type="button"
             onClick={() => {
               triggerTactile(6);
               onSelectFinger('all');
             }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+            className={`px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+            } ${
               state.selectedFinger === 'all'
                 ? 'bg-[#8C3B4D] text-white'
                 : 'bg-white/85 text-[#6B5E5B] border border-[#E8E2E0] hover:text-[#1E1818]'
@@ -553,7 +578,9 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
                 triggerTactile(6);
                 onSelectFinger(fid);
               }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+              className={`px-2 lg:px-2.5 py-1 lg:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+              } ${
                 state.selectedFinger === fid
                   ? 'bg-[#8C3B4D] text-white'
                   : 'bg-white/85 text-[#6B5E5B] border border-[#E8E2E0] hover:text-[#1E1818]'
@@ -583,14 +610,22 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
         )}
 
         {/* Toe Selector Strip */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+        <div
+          className={`mt-2 flex items-center gap-1.5 max-w-full ${
+            compactPreview
+              ? 'flex-nowrap overflow-x-auto studio-scroll px-1 lg:flex-wrap lg:justify-center'
+              : 'flex-wrap justify-center'
+          }`}
+        >
           <button
             type="button"
             onClick={() => {
               triggerTactile(6);
               onSelectToe('all');
             }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+            className={`px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+            } ${
               state.selectedToe === 'all'
                 ? 'bg-[#8C3B4D] text-white'
                 : 'bg-white/85 text-[#6B5E5B] border border-[#E8E2E0] hover:text-[#1E1818]'
@@ -606,7 +641,9 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
                 triggerTactile(6);
                 onSelectToe(tid);
               }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+              className={`px-2 lg:px-2.5 py-1 lg:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+              } ${
                 state.selectedToe === tid
                   ? 'bg-[#8C3B4D] text-white'
                   : 'bg-white/85 text-[#6B5E5B] border border-[#E8E2E0] hover:text-[#1E1818]'
@@ -626,9 +663,15 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
     <div className="relative flex flex-col items-center justify-between w-full h-full gap-2">
       {/* Canvas Mode + Photo Base Switcher */}
       {(onChangeCanvasMode || onChangeBackgroundMode) && (
-        <div className="flex flex-wrap items-center justify-center gap-2">
+        <div
+          className={`flex items-center gap-1.5 max-w-full ${
+            compactPreview
+              ? 'flex-nowrap overflow-x-auto studio-scroll lg:flex-wrap lg:justify-center'
+              : 'flex-wrap justify-center'
+          }`}
+        >
           {onChangeCanvasMode && (
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-white/85 backdrop-blur-md border border-[#E8E2E0] shadow-xs">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-white/85 backdrop-blur-md border border-[#E8E2E0] shadow-xs shrink-0">
               {(['hand', 'foot', 'split'] as const).map((mode) => (
                 <button
                   key={mode}
@@ -637,7 +680,9 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
                     triggerTactile(6);
                     onChangeCanvasMode(mode);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                  className={`px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+                  } ${
                     state.activeCanvas === mode
                       ? 'bg-[#8C3B4D] text-white'
                       : 'text-[#6B5E5B] hover:text-[#1E1818]'
@@ -650,14 +695,16 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
           )}
 
           {onChangeBackgroundMode && (
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-white/85 backdrop-blur-md border border-[#E8E2E0] shadow-xs">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-white/85 backdrop-blur-md border border-[#E8E2E0] shadow-xs shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   triggerTactile(6);
                   onChangeBackgroundMode('studio');
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                className={`px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+                } ${
                   bgMode === 'studio'
                     ? 'bg-[#1E1818] text-white'
                     : 'text-[#6B5E5B] hover:text-[#1E1818]'
@@ -671,7 +718,9 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
                   triggerTactile(6);
                   onChangeBackgroundMode('custom_photo');
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                className={`px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+                } ${
                   bgMode === 'custom_photo'
                     ? 'bg-[#1E1818] text-white'
                     : 'text-[#6B5E5B] hover:text-[#1E1818]'
@@ -688,7 +737,9 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
                   }}
                   title={t.customPhoto.uploadOrEdit}
                   aria-label={t.customPhoto.uploadOrEdit}
-                  className="inline-flex items-center justify-center rounded-lg px-2.5 py-1.5 text-[#8C3B4D] hover:bg-[#8C3B4D]/10 transition-colors min-h-[36px] whitespace-nowrap shrink-0"
+                  className={`inline-flex items-center justify-center rounded-lg px-2 py-1 text-[#8C3B4D] hover:bg-[#8C3B4D]/10 transition-colors whitespace-nowrap shrink-0 ${
+                    compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+                  }`}
                 >
                   <Camera className="w-4 h-4" />
                 </button>
@@ -701,7 +752,7 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
       {/* Active Canvas Viewport */}
       <div
         className={`w-full flex-1 flex items-center justify-center ${
-          state.activeCanvas === 'split' ? 'grid grid-cols-1 sm:grid-cols-2 gap-4 items-center' : ''
+          state.activeCanvas === 'split' ? 'grid grid-cols-2 gap-2.5 sm:gap-4 items-center' : ''
         }`}
       >
         {(state.activeCanvas === 'hand' || state.activeCanvas === 'split') && renderHand()}

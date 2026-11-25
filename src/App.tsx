@@ -269,6 +269,9 @@ export default function App() {
     }
     if (expandMobile) {
       setMobileSheetOpen(true);
+      if (typeof window !== 'undefined' && window.innerWidth < 1024 && window.scrollY > 30) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
   };
 
@@ -733,9 +736,13 @@ export default function App() {
       </header>
 
       {/* Main Studio Workspace */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-3 lg:py-6 pb-20 lg:pb-8 flex flex-col">
-        {/* Workspace Utility Toolbar (Language, Currency, PWA Install, Account) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 lg:pb-5">
+      <main
+        className={`flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-2.5 lg:py-6 flex flex-col ${
+          mobileSheetOpen ? 'pb-[390px] lg:pb-8' : 'pb-24 lg:pb-8'
+        }`}
+      >
+        {/* Workspace Utility Toolbar (Below canvas on mobile so hand preview starts right under header; top on desktop) */}
+        <div className="order-2 lg:order-none flex flex-wrap items-center justify-between gap-2 pt-3 lg:pt-0 lg:pb-5">
           <div className="text-xs text-[#6B5E5B] hidden sm:block">
             {t.appTagline} · {isPro ? t.proActive : t.freePlan}
           </div>
@@ -786,7 +793,7 @@ export default function App() {
         </div>
 
         {/* Desktop Split-Screen Layout / Mobile Canvas First */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_390px] gap-6 items-start">
+        <div className="order-1 lg:order-none flex-1 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_390px] gap-6 items-start">
           {/* Desktop Left Tool Rail */}
           <aside className="hidden lg:block rounded-3xl border border-[#E8E2E0] bg-white/85 backdrop-blur-md p-3 space-y-1">
             {TOOL_ITEMS.map((item) => {
@@ -824,10 +831,17 @@ export default function App() {
           </aside>
 
           {/* Center High-Resolution Interactive Canvas */}
-          <section className="rounded-3xl border border-[#E8E2E0] bg-white/80 backdrop-blur-md p-4 sm:p-6 flex flex-col items-center justify-between min-h-[430px] lg:min-h-[600px]">
+          <section
+            className={`rounded-3xl border border-[#E8E2E0] bg-white/90 backdrop-blur-md flex flex-col items-center justify-between transition-all ${
+              mobileSheetOpen
+                ? 'max-lg:sticky max-lg:top-[62px] max-lg:z-20 p-2.5 lg:p-6 min-h-0 lg:min-h-[600px]'
+                : 'p-3.5 sm:p-6 min-h-[410px] lg:min-h-[600px]'
+            }`}
+          >
             <NailCanvas
               state={studio}
               customCanvases={customCanvases}
+              compactPreview={mobileSheetOpen}
               onSelectFinger={(finger) => setStudio((s) => ({ ...s, selectedFinger: finger }))}
               onSelectToe={(toe) => setStudio((s) => ({ ...s, selectedToe: toe }))}
               onChangeCanvasMode={(mode) => setStudio((s) => ({ ...s, activeCanvas: mode }))}
@@ -842,7 +856,11 @@ export default function App() {
             />
 
             {/* Unboxed Live Spec Readout Bar */}
-            <div className="w-full mt-4 pt-3 border-t border-[#E8E2E0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B5E5B]">
+            <div
+              className={`w-full mt-3 lg:mt-4 pt-2.5 lg:pt-3 border-t border-[#E8E2E0] items-center justify-between gap-2 text-xs text-[#6B5E5B] ${
+                mobileSheetOpen ? 'hidden lg:flex' : 'flex flex-wrap'
+              }`}
+            >
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   className="w-4 h-4 rounded-full border border-black/15 shrink-0"
@@ -922,7 +940,7 @@ export default function App() {
 
           {/* Expanded Tool Panel Content */}
           {mobileSheetOpen && (
-            <div className="max-h-[54vh] overflow-y-auto studio-scroll px-4 pt-2 pb-4 border-t border-[#E8E2E0]/70">
+            <div className="max-h-[34vh] overflow-y-auto studio-scroll px-4 pt-2 pb-4 border-t border-[#E8E2E0]/70">
               {renderActivePanel()}
             </div>
           )}
