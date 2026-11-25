@@ -208,26 +208,44 @@ export const WardrobeCountdownPanel: React.FC<WardrobeCountdownPanelProps> = ({
     return d.toISOString().slice(0, 10);
   });
 
-  const handleSave = (e: React.FormEvent) => {
+  const [savingDesign, setSavingDesign] = useState(false);
+  const [savingEvent, setSavingEvent] = useState(false);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = designTitle.trim() || `${t.shapes.almond} Look`;
+    if (savingDesign) return;
+    const clean = designTitle.trim() || `${t.wardrobe.savedLooks} #${savedDesigns.length + 1}`;
     triggerTactile(10);
-    onSaveDesign(clean, occasion);
-    setDesignTitle('');
+    setSavingDesign(true);
+    try {
+      await onSaveDesign(clean, occasion);
+      setDesignTitle('');
+    } finally {
+      setSavingDesign(false);
+    }
   };
 
-  const handleAddEvent = (e: React.FormEvent) => {
+  const handleAddEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!eventTitle.trim() || !eventDate) return;
+    if (savingEvent || !eventDate) return;
+    const cleanTitle = eventTitle.trim() || `${t.wardrobe.eventCountdown} · ${eventDate}`;
     triggerTactile(10);
-    onAddEvent(eventTitle.trim(), eventDate);
-    setEventTitle('');
+    setSavingEvent(true);
+    try {
+      await onAddEvent(cleanTitle, eventDate);
+      setEventTitle('');
+    } finally {
+      setSavingEvent(false);
+    }
   };
 
   const computeCountdown = (dateStr: string) => {
     const now = new Date();
     now.setHours(0, 0, 0, 0);
     const ev = new Date(`${dateStr}T00:00:00`);
+    if (Number.isNaN(ev.getTime())) {
+      return { daysLeft: 0, salonDateStr: dateStr };
+    }
     const diff = Math.ceil((ev.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
     const salonDate = new Date(ev);
     salonDate.setDate(salonDate.getDate() - 2);
@@ -270,7 +288,8 @@ export const WardrobeCountdownPanel: React.FC<WardrobeCountdownPanelProps> = ({
           </select>
           <button
             type="submit"
-            className="flex-1 rounded-xl bg-[#8C3B4D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#732F3E] transition-colors min-h-[42px]"
+            disabled={savingDesign}
+            className="flex-1 rounded-xl bg-[#8C3B4D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#732F3E] transition-colors min-h-[42px] disabled:opacity-60"
           >
             {t.wardrobe.saveToWardrobe}
           </button>
@@ -351,7 +370,8 @@ export const WardrobeCountdownPanel: React.FC<WardrobeCountdownPanelProps> = ({
             />
             <button
               type="submit"
-              className="flex-1 rounded-xl border border-[#8C3B4D] text-[#8C3B4D] font-semibold text-xs hover:bg-[#8C3B4D] hover:text-white transition-colors min-h-[40px]"
+              disabled={savingEvent}
+              className="flex-1 rounded-xl border border-[#8C3B4D] text-[#8C3B4D] font-semibold text-xs hover:bg-[#8C3B4D] hover:text-white transition-colors min-h-[40px] disabled:opacity-60"
             >
               {t.wardrobe.addEvent}
             </button>

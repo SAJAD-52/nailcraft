@@ -459,127 +459,184 @@ export const SupabaseService = {
   },
 
   async loadSavedDesigns(userId?: string): Promise<SavedDesign[]> {
-    const sb = await ensureSupabaseClient();
-    if (sb && userId) {
-      const { data } = await sb
-        .from('saved_designs')
-        .select('id, title, occasion, design_payload, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
-      if (data) {
-        return data.map((row) => ({
-          id: row.id,
-          title: row.title,
-          occasion: row.occasion || 'Custom',
-          createdAt: row.created_at,
-          state: row.design_payload,
-        }));
+    let localItems: SavedDesign[] = [];
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(LOCAL_WARDROBE_KEY);
+        localItems = raw ? (JSON.parse(raw) as SavedDesign[]) : [];
+      } catch {
+        localItems = [];
       }
     }
-    if (typeof window === 'undefined') return [];
-    try {
-      const raw = window.localStorage.getItem(LOCAL_WARDROBE_KEY);
-      return raw ? (JSON.parse(raw) as SavedDesign[]) : [];
-    } catch {
-      return [];
+
+    const sb = await ensureSupabaseClient();
+    if (sb && userId) {
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        const { data, error } = await sb
+          .from('saved_designs')
+          .select('id, title, occasion, design_payload, created_at')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false });
+        if (!error && data) {
+          const mapped = data.map((row) => ({
+            id: row.id,
+            title: row.title,
+            occasion: row.occasion || 'Custom',
+            createdAt: row.created_at,
+            state: row.design_payload,
+          }));
+          if (mapped.length > 0 || localItems.length === 0) {
+            if (typeof window !== 'undefined') {
+              window.localStorage.setItem(LOCAL_WARDROBE_KEY, JSON.stringify(mapped));
+            }
+            return mapped;
+          }
+        }
+      }
     }
+
+    return localItems;
   },
 
   async saveDesign(design: SavedDesign, userId?: string): Promise<SavedDesign[]> {
-    const sb = await ensureSupabaseClient();
-    if (sb && userId) {
-      await sb.from('saved_designs').insert({
-        id: design.id,
-        user_id: userId,
-        title: design.title,
-        occasion: design.occasion,
-        design_payload: design.state,
-      });
-      return this.loadSavedDesigns(userId);
+    const current = await this.loadSavedDesigns(userId);
+    const localNext = [design, ...current.filter((d) => d.id !== design.id)];
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LOCAL_WARDROBE_KEY, JSON.stringify(localNext));
     }
 
-    const current = await this.loadSavedDesigns();
-    const next = [design, ...current];
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(LOCAL_WARDROBE_KEY, JSON.stringify(next));
+    const sb = await ensureSupabaseClient();
+    if (sb && userId) {
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        const { error } = await sb.from('saved_designs').insert({
+          id: design.id,
+          user_id: userId,
+          title: design.title,
+          occasion: design.occasion,
+          design_payload: design.state,
+        });
+        if (!error) {
+          return this.loadSavedDesigns(userId);
+        }
+      }
     }
-    return next;
+
+    return localNext;
   },
 
   async deleteDesign(id: string, userId?: string): Promise<SavedDesign[]> {
+    const current = await this.loadSavedDesigns(userId);
+    const localNext = current.filter((d) => d.id !== id);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LOCAL_WARDROBE_KEY, JSON.stringify(localNext));
+    }
+
     const sb = await ensureSupabaseClient();
     if (sb && userId) {
-      await sb.from('saved_designs').delete().eq('id', id).eq('user_id', userId);
-      return this.loadSavedDesigns(userId);
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        const { error } = await sb.from('saved_designs').delete().eq('id', id).eq('user_id', userId);
+        if (!error) {
+          return localNext;
+        }
+      }
     }
-    const current = await this.loadSavedDesigns();
-    const next = current.filter((d) => d.id !== id);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(LOCAL_WARDROBE_KEY, JSON.stringify(next));
-    }
-    return next;
+
+    return localNext;
   },
 
   async loadEvents(userId?: string): Promise<NailEventItem[]> {
-    const sb = await ensureSupabaseClient();
-    if (sb && userId) {
-      const { data } = await sb
-        .from('nail_events')
-        .select('id, title, event_date, occasion, refill_interval_days')
-        .eq('user_id', userId)
-        .order('event_date', { ascending: true });
-      if (data) {
-        return data.map((row) => ({
-          id: row.id,
-          title: row.title,
-          eventDate: row.event_date,
-          occasion: row.occasion || 'Event',
-          refillIntervalDays: row.refill_interval_days || 21,
-        }));
+    let localItems: NailEventItem[] = [];
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(LOCAL_EVENTS_KEY);
+        localItems = raw ? (JSON.parse(raw) as NailEventItem[]) : [];
+      } catch {
+        localItems = [];
       }
     }
-    if (typeof window === 'undefined') return [];
-    try {
-      const raw = window.localStorage.getItem(LOCAL_EVENTS_KEY);
-      return raw ? (JSON.parse(raw) as NailEventItem[]) : [];
-    } catch {
-      return [];
+
+    const sb = await ensureSupabaseClient();
+    if (sb && userId) {
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        const { data, error } = await sb
+          .from('nail_events')
+          .select('id, title, event_date, occasion, refill_interval_days')
+          .eq('user_id', userId)
+          .order('event_date', { ascending: true });
+        if (!error && data) {
+          const mapped = data.map((row) => ({
+            id: row.id,
+            title: row.title,
+            eventDate: row.event_date,
+            occasion: row.occasion || 'Event',
+            refillIntervalDays: row.refill_interval_days || 21,
+          }));
+          if (mapped.length > 0 || localItems.length === 0) {
+            if (typeof window !== 'undefined') {
+              window.localStorage.setItem(LOCAL_EVENTS_KEY, JSON.stringify(mapped));
+            }
+            return mapped;
+          }
+        }
+      }
     }
+
+    return localItems;
   },
 
   async saveEvent(item: NailEventItem, userId?: string): Promise<NailEventItem[]> {
+    const current = await this.loadEvents(userId);
+    const localNext = [...current.filter((e) => e.id !== item.id), item].sort((a, b) =>
+      a.eventDate.localeCompare(b.eventDate)
+    );
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LOCAL_EVENTS_KEY, JSON.stringify(localNext));
+    }
+
     const sb = await ensureSupabaseClient();
     if (sb && userId) {
-      await sb.from('nail_events').insert({
-        id: item.id,
-        user_id: userId,
-        title: item.title,
-        event_date: item.eventDate,
-        occasion: item.occasion,
-        refill_interval_days: item.refillIntervalDays,
-      });
-      return this.loadEvents(userId);
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        const { error } = await sb.from('nail_events').insert({
+          id: item.id,
+          user_id: userId,
+          title: item.title,
+          event_date: item.eventDate,
+          occasion: item.occasion,
+          refill_interval_days: item.refillIntervalDays,
+        });
+        if (!error) {
+          return this.loadEvents(userId);
+        }
+      }
     }
-    const current = await this.loadEvents();
-    const next = [...current, item].sort((a, b) => a.eventDate.localeCompare(b.eventDate));
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(LOCAL_EVENTS_KEY, JSON.stringify(next));
-    }
-    return next;
+
+    return localNext;
   },
 
   async deleteEvent(id: string, userId?: string): Promise<NailEventItem[]> {
+    const current = await this.loadEvents(userId);
+    const localNext = current.filter((e) => e.id !== id);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LOCAL_EVENTS_KEY, JSON.stringify(localNext));
+    }
+
     const sb = await ensureSupabaseClient();
     if (sb && userId) {
-      await sb.from('nail_events').delete().eq('id', id).eq('user_id', userId);
-      return this.loadEvents(userId);
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        const { error } = await sb.from('nail_events').delete().eq('id', id).eq('user_id', userId);
+        if (!error) {
+          return localNext;
+        }
+      }
     }
-    const current = await this.loadEvents();
-    const next = current.filter((e) => e.id !== id);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(LOCAL_EVENTS_KEY, JSON.stringify(next));
-    }
-    return next;
+
+    return localNext;
   },
 
   async loadPressOnProfile(userId?: string): Promise<PressOnProfile> {

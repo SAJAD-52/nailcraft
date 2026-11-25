@@ -346,10 +346,21 @@ export default function App() {
     return true;
   };
 
+  const createUuid = (): string => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  };
+
   const handleSaveDesign = async (title: string, occasion: string) => {
     if (!consumeProFeature('wardrobe_countdown')) return;
     const item: SavedDesign = {
-      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `look_${Date.now()}`,
+      id: createUuid(),
       title,
       occasion,
       createdAt: new Date().toISOString(),
@@ -367,7 +378,7 @@ export default function App() {
   const handleAddEvent = async (title: string, eventDate: string) => {
     if (!consumeProFeature('wardrobe_countdown')) return;
     const item: NailEventItem = {
-      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `ev_${Date.now()}`,
+      id: createUuid(),
       title,
       eventDate,
       occasion: 'Event',
