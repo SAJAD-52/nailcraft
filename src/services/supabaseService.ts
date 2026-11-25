@@ -27,39 +27,6 @@ const LEGACY_PRO_GUEST_KEY = 'nailcraft_guest_pro_v1';
 const LOCAL_WARDROBE_KEY = 'nailcraft_wardrobe_v1';
 const LOCAL_EVENTS_KEY = 'nailcraft_events_v1';
 const LOCAL_PRESSON_KEY = 'nailcraft_presson_v1';
-const LOCAL_USERS_KEY = 'nailcraft_local_accounts_v1';
-
-interface LocalFallbackAccount {
-  id: string;
-  email: string;
-  displayName: string;
-  salt: string;
-  hash: string;
-  isPro: boolean;
-}
-
-async function hashLocalPassword(password: string, saltHex: string): Promise<string> {
-  const data = new TextEncoder().encode(`${saltHex}:${password}`);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function loadLocalAccounts(): LocalFallbackAccount[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(LOCAL_USERS_KEY);
-    return raw ? (JSON.parse(raw) as LocalFallbackAccount[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveLocalAccounts(accounts: LocalFallbackAccount[]) {
-  if (typeof window === 'undefined') return;
-  window.localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(accounts));
-}
 
 async function parseJsonResponse<T>(res: Response): Promise<T | null> {
   const ct = res.headers.get('content-type') || '';
@@ -180,7 +147,6 @@ export const SupabaseService = {
       };
     }
 
-    let apiMissingOrNonJson = false;
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
@@ -192,50 +158,17 @@ export const SupabaseService = {
         body: JSON.stringify({ displayName: cleanName, email: cleanEmail, password }),
       });
       const data = await parseJsonResponse<{ token?: string; user?: UserSession; error?: string }>(res);
-      if (res.status === 404 || data === null) {
-        apiMissingOrNonJson = true;
-      } else if (!res.ok || !data.token || !data.user) {
-        return { session: null, error: data.error || 'Unable to create account.' };
-      } else {
-        memoryAuthToken = data.token;
-        return { session: data.user };
+      if (!res.ok || !data?.token || !data?.user) {
+        return {
+          session: null,
+          error: data?.error || `Unable to create account (HTTP ${res.status}).`,
+        };
       }
+      memoryAuthToken = data.token;
+      return { session: data.user };
     } catch {
-      apiMissingOrNonJson = true;
+      return { session: null, error: 'Unable to reach authentication server. Please try again.' };
     }
-
-    if (apiMissingOrNonJson && typeof window !== 'undefined' && crypto?.subtle) {
-      const accounts = loadLocalAccounts();
-      if (accounts.some((a) => a.email === cleanEmail)) {
-        return { session: null, error: 'An account with this email already exists. Please sign in.' };
-      }
-      const saltBytes = crypto.getRandomValues(new Uint8Array(16));
-      const salt = Array.from(saltBytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
-      const hash = await hashLocalPassword(password, salt);
-      const id = crypto.randomUUID ? crypto.randomUUID() : `local_${Date.now()}`;
-      const account: LocalFallbackAccount = {
-        id,
-        email: cleanEmail,
-        displayName: cleanName || cleanEmail.split('@')[0],
-        salt,
-        hash,
-        isPro: false,
-      };
-      saveLocalAccounts([...accounts, account]);
-      return {
-        session: {
-          id: account.id,
-          email: account.email,
-          displayName: account.displayName,
-          isPro: false,
-          isDemo: true,
-        },
-      };
-    }
-
-    return { session: null, error: 'Unable to create account right now.' };
   },
 
   async signIn(email: string, password: string): Promise<AuthResult> {
@@ -264,7 +197,6 @@ export const SupabaseService = {
       };
     }
 
-    let apiMissingOrNonJson = false;
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -276,40 +208,17 @@ export const SupabaseService = {
         body: JSON.stringify({ email: cleanEmail, password }),
       });
       const data = await parseJsonResponse<{ token?: string; user?: UserSession; error?: string }>(res);
-      if (res.status === 404 || data === null) {
-        apiMissingOrNonJson = true;
-      } else if (!res.ok || !data.token || !data.user) {
-        return { session: null, error: data.error || 'Invalid email or password.' };
-      } else {
-        memoryAuthToken = data.token;
-        return { session: data.user };
+      if (!res.ok || !data?.token || !data?.user) {
+        return {
+          session: null,
+          error: data?.error || `Invalid email or password.`,
+        };
       }
+      memoryAuthToken = data.token;
+      return { session: data.user };
     } catch {
-      apiMissingOrNonJson = true;
+      return { session: null, error: 'Unable to reach authentication server. Please try again.' };
     }
-
-    if (apiMissingOrNonJson && typeof window !== 'undefined' && crypto?.subtle) {
-      const accounts = loadLocalAccounts();
-      const found = accounts.find((a) => a.email === cleanEmail);
-      if (!found) {
-        return { session: null, error: 'Invalid email or password.' };
-      }
-      const hash = await hashLocalPassword(password, found.salt);
-      if (hash !== found.hash) {
-        return { session: null, error: 'Invalid email or password.' };
-      }
-      return {
-        session: {
-          id: found.id,
-          email: found.email,
-          displayName: found.displayName,
-          isPro: found.isPro,
-          isDemo: true,
-        },
-      };
-    }
-
-    return { session: null, error: 'Unable to sign in right now.' };
   },
 
   async signOut(): Promise<void> {

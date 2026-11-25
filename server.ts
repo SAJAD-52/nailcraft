@@ -266,6 +266,11 @@ async function startServer() {
 
   app.use(express.json({ limit: '256kb' }));
 
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    next();
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
