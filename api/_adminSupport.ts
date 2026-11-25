@@ -119,7 +119,7 @@ function cleanEnvVal(val: string | undefined): string {
 }
 
 export function getAdminEmail(): string {
-  return (cleanEnvVal(process.env.ADMIN_EMAIL) || 'said.cpge24@gmail.com').toLowerCase();
+  return (cleanEnvVal(process.env.ADMIN_EMAIL) || 's.jadidi@uhp.ac.ma').toLowerCase();
 }
 
 export function isAdminEmail(email?: string | null): boolean {

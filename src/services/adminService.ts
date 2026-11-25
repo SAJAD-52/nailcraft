@@ -7,7 +7,7 @@ import type {
 
 export type { AdminOverviewResponse, AdminUserRow, PublicSiteSettings };
 
-export const ADMIN_EMAIL = 'said.cpge24@gmail.com';
+export const ADMIN_EMAIL = 's.jadidi@uhp.ac.ma';
 
 export function isAdminAccount(email?: string | null): boolean {
   return Boolean(email && email.trim().toLowerCase() === ADMIN_EMAIL);
