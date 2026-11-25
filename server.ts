@@ -13,8 +13,19 @@ const __dirname = path.dirname(__filename);
 const PORT = 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
-const stripeSecret = process.env.STRIPE_SECRET_KEY?.trim() || '';
-const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim() || '';
+const stripeSecret = (
+  process.env.STRIPE_SECRET_KEY ||
+  process.env.STRIPE_SECRET ||
+  process.env.STRIPE_API_KEY ||
+  ''
+)
+  .trim()
+  .replace(/^["']|["']$/g, '')
+  .trim();
+const stripeWebhookSecret = (process.env.STRIPE_WEBHOOK_SECRET || '')
+  .trim()
+  .replace(/^["']|["']$/g, '')
+  .trim();
 const stripe = stripeSecret ? new Stripe(stripeSecret) : null;
 
 const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');

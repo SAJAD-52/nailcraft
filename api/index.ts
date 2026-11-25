@@ -245,7 +245,12 @@ function publicUserView(u: ServerUserRecord) {
 }
 
 function getStripeClient(): Stripe | null {
-  const key = process.env.STRIPE_SECRET_KEY?.trim();
+  const raw =
+    process.env.STRIPE_SECRET_KEY ||
+    process.env.STRIPE_SECRET ||
+    process.env.STRIPE_API_KEY ||
+    '';
+  const key = raw.trim().replace(/^["']|["']$/g, '').trim();
   return key ? new Stripe(key) : null;
 }
 
