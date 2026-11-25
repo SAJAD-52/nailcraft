@@ -739,6 +739,7 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
 
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
+        allow_promotion_codes: true,
         customer_email: validEmail,
         line_items: [lineItem],
         metadata: { userId, plan: 'pro_monthly', currency: rawCurrency },
