@@ -211,11 +211,11 @@ function publicUserView(u: ServerUserRecord) {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const CURRENCY_AMOUNTS: Record<string, { currency: string; unitAmount: number }> = {
-  USD: { currency: 'usd', unitAmount: 600 },
-  EUR: { currency: 'eur', unitAmount: 550 },
-  GBP: { currency: 'gbp', unitAmount: 499 },
-  MAD: { currency: 'mad', unitAmount: 6000 },
-  SAR: { currency: 'sar', unitAmount: 2200 },
+  USD: { currency: 'usd', unitAmount: 499 },
+  EUR: { currency: 'eur', unitAmount: 459 },
+  GBP: { currency: 'gbp', unitAmount: 399 },
+  MAD: { currency: 'mad', unitAmount: 5000 },
+  SAR: { currency: 'sar', unitAmount: 1900 },
 };
 
 function getSafeBaseUrl(req: express.Request): string {
@@ -381,7 +381,8 @@ async function startServer() {
 
     try {
       const baseUrl = getSafeBaseUrl(req);
-      const priceId = process.env.STRIPE_PRO_PRICE_ID?.trim();
+      const rawPriceId = process.env.STRIPE_PRO_PRICE_ID?.trim() || '';
+      const priceId = rawPriceId.startsWith('price_') ? rawPriceId : '';
 
       const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = priceId
         ? { price: priceId, quantity: 1 }

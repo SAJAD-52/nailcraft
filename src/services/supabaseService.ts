@@ -238,16 +238,34 @@ export const SupabaseService = {
     }
   },
 
-  async syncVerifiedProStatus(userId: string | undefined, isPro: boolean): Promise<void> {
+  async syncVerifiedProStatus(
+    userId: string | undefined,
+    isPro: boolean,
+    stripeCustomerId?: string
+  ): Promise<void> {
     const sb = getSupabaseClient();
     if (sb && userId) {
       await sb.from('profiles').upsert({
         id: userId,
         is_pro: isPro,
+        ...(stripeCustomerId ? { stripe_customer_id: stripeCustomerId } : {}),
         subscription_status: isPro ? 'active' : 'free',
         updated_at: new Date().toISOString(),
       });
     }
+  },
+
+  subscribeAuthChanges(onChange: () => void): () => void {
+    const sb = getSupabaseClient();
+    if (!sb) return () => undefined;
+    const { data } = sb.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        onChange();
+      }
+    });
+    return () => {
+      data.subscription.unsubscribe();
+    };
   },
 
   async syncFeatureUsage(userId: string | undefined, feature: ProFeatureKey, usesCount: number): Promise<void> {

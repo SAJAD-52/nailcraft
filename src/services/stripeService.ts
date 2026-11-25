@@ -56,7 +56,7 @@ export const StripeService = {
     }
   },
 
-  async verifyCheckoutSession(sessionId: string): Promise<boolean> {
+  async verifyCheckoutSession(sessionId: string): Promise<{ active: boolean; customerId?: string }> {
     try {
       const token = getAuthToken();
       const headers: Record<string, string> = {};
@@ -66,11 +66,14 @@ export const StripeService = {
         credentials: 'include',
         headers,
       });
-      if (!res.ok) return false;
-      const data = await parseJson<{ active?: boolean }>(res);
-      return Boolean(data?.active);
+      if (!res.ok) return { active: false };
+      const data = await parseJson<{ active?: boolean; customerId?: string }>(res);
+      return {
+        active: Boolean(data?.active),
+        customerId: typeof data?.customerId === 'string' ? data.customerId : undefined,
+      };
     } catch {
-      return false;
+      return { active: false };
     }
   },
 };

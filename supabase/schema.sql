@@ -1,4 +1,5 @@
 -- NailCraft Studio — Supabase PostgreSQL Schema & Row Level Security (RLS)
+-- Safe to re-run (idempotent policies & trigger)
 
 -- 1. User Profiles (linked to auth.users)
 create table if not exists public.profiles (
@@ -19,13 +20,43 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
+drop policy if exists "Users can view own profile" on public.profiles;
 create policy "Users can view own profile"
   on public.profiles for select
   using (auth.uid() = id);
 
+drop policy if exists "Users can insert own profile" on public.profiles;
+create policy "Users can insert own profile"
+  on public.profiles for insert
+  with check (auth.uid() = id);
+
+drop policy if exists "Users can update own profile" on public.profiles;
 create policy "Users can update own profile"
   on public.profiles for update
   using (auth.uid() = id);
+
+-- Automatically create a profile row whenever a new auth user signs up
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, display_name)
+  values (
+    new.id,
+    new.email,
+    coalesce(new.raw_user_meta_data->>'display_name', split_part(coalesce(new.email, ''), '@', 1))
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
 
 -- 2. Pro Feature Trial Usage Tracker (2 free uses per Pro feature)
 create table if not exists public.feature_usage (
@@ -39,14 +70,17 @@ create table if not exists public.feature_usage (
 
 alter table public.feature_usage enable row level security;
 
+drop policy if exists "Users can view own feature usage" on public.feature_usage;
 create policy "Users can view own feature usage"
   on public.feature_usage for select
   using (auth.uid() = user_id);
 
+drop policy if exists "Users can insert own feature usage" on public.feature_usage;
 create policy "Users can insert own feature usage"
   on public.feature_usage for insert
   with check (auth.uid() = user_id);
 
+drop policy if exists "Users can update own feature usage" on public.feature_usage;
 create policy "Users can update own feature usage"
   on public.feature_usage for update
   using (auth.uid() = user_id);
@@ -63,6 +97,7 @@ create table if not exists public.saved_designs (
 
 alter table public.saved_designs enable row level security;
 
+drop policy if exists "Users can manage own saved designs" on public.saved_designs;
 create policy "Users can manage own saved designs"
   on public.saved_designs for all
   using (auth.uid() = user_id)
@@ -78,6 +113,7 @@ create table if not exists public.press_on_profiles (
 
 alter table public.press_on_profiles enable row level security;
 
+drop policy if exists "Users can manage own press-on profile" on public.press_on_profiles;
 create policy "Users can manage own press-on profile"
   on public.press_on_profiles for all
   using (auth.uid() = user_id)
@@ -96,6 +132,7 @@ create table if not exists public.nail_events (
 
 alter table public.nail_events enable row level security;
 
+drop policy if exists "Users can manage own nail events" on public.nail_events;
 create policy "Users can manage own nail events"
   on public.nail_events for all
   using (auth.uid() = user_id)

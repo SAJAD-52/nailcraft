@@ -157,9 +157,9 @@ export default function App() {
         const sid = params.get('session_id');
         if (sid) {
           const verified = await StripeService.verifyCheckoutSession(sid);
-          if (verified && mounted) {
+          if (verified.active && mounted) {
             setIsPro(true);
-            await SupabaseService.syncVerifiedProStatus(currSession?.id, true);
+            await SupabaseService.syncVerifiedProStatus(currSession?.id, true, verified.customerId);
             if (currSession) {
               setSession({ ...currSession, isPro: true });
             }
@@ -190,8 +190,12 @@ export default function App() {
     }
 
     init();
+    const unsubscribeAuth = SupabaseService.subscribeAuthChanges(() => {
+      void init();
+    });
     return () => {
       mounted = false;
+      unsubscribeAuth();
     };
   }, []);
 
@@ -396,11 +400,11 @@ export default function App() {
 
   const handleVerifyCheckout = useCallback(
     async (sessionId: string): Promise<boolean> => {
-      const ok = await StripeService.verifyCheckoutSession(sessionId);
-      if (ok) {
+      const verified = await StripeService.verifyCheckoutSession(sessionId);
+      if (verified.active) {
         triggerTactile(16);
         setIsPro(true);
-        await SupabaseService.syncVerifiedProStatus(session?.id, true);
+        await SupabaseService.syncVerifiedProStatus(session?.id, true, verified.customerId);
         if (session) {
           setSession({ ...session, isPro: true });
         }
