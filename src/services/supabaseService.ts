@@ -2,10 +2,14 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { NailEventItem, PressOnProfile, ProFeatureKey, SavedDesign, UserSession } from '../types/studio';
 import { FeatureUsageMap } from './usageTracker';
 
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '';
+const buildSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
+const buildSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '';
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+let runtimeSupabaseUrl = buildSupabaseUrl;
+let runtimeSupabaseAnonKey = buildSupabaseAnonKey;
+let runtimeConfigPromise: Promise<SupabaseClient | null> | null = null;
+
+export const isSupabaseConfigured = Boolean(buildSupabaseUrl && buildSupabaseAnonKey);
 
 let client: SupabaseClient | null = null;
 // Server Bearer token held strictly in JS memory (never localStorage/sessionStorage)
@@ -16,11 +20,35 @@ export function getAuthToken(): string | null {
 }
 
 export function getSupabaseClient(): SupabaseClient | null {
-  if (!isSupabaseConfigured) return null;
+  if (!runtimeSupabaseUrl || !runtimeSupabaseAnonKey) return null;
   if (!client) {
-    client = createClient(supabaseUrl, supabaseAnonKey);
+    client = createClient(runtimeSupabaseUrl, runtimeSupabaseAnonKey);
   }
   return client;
+}
+
+async function ensureSupabaseClient(): Promise<SupabaseClient | null> {
+  const existing = getSupabaseClient();
+  if (existing) return existing;
+  if (runtimeConfigPromise) return runtimeConfigPromise;
+
+  runtimeConfigPromise = (async () => {
+    try {
+      const res = await fetch('/api/config', { credentials: 'include' });
+      if (!res.ok) return null;
+      const cfg = await parseJsonResponse<{ supabaseUrl?: string; supabaseAnonKey?: string }>(res);
+      if (cfg?.supabaseUrl && cfg?.supabaseAnonKey) {
+        runtimeSupabaseUrl = cfg.supabaseUrl.trim();
+        runtimeSupabaseAnonKey = cfg.supabaseAnonKey.trim();
+        return getSupabaseClient();
+      }
+    } catch {
+      // Ignore config fetch failure
+    }
+    return null;
+  })();
+
+  return runtimeConfigPromise;
 }
 
 const LEGACY_PRO_GUEST_KEY = 'nailcraft_guest_pro_v1';
@@ -64,7 +92,7 @@ export const SupabaseService = {
       window.localStorage.removeItem(LEGACY_PRO_GUEST_KEY);
     }
 
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb) {
       const { data } = await sb.auth.getSession();
       const user = data.session?.user;
@@ -117,7 +145,7 @@ export const SupabaseService = {
   async register(displayName: string, email: string, password: string): Promise<AuthResult> {
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = displayName.trim();
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
 
     if (sb) {
       const { data, error } = await sb.auth.signUp({
@@ -157,7 +185,15 @@ export const SupabaseService = {
         },
         body: JSON.stringify({ displayName: cleanName, email: cleanEmail, password }),
       });
-      const data = await parseJsonResponse<{ token?: string; user?: UserSession; error?: string }>(res);
+      const data = await parseJsonResponse<{
+        token?: string;
+        user?: UserSession;
+        error?: string;
+        needsEmailConfirmation?: boolean;
+      }>(res);
+      if (data?.needsEmailConfirmation) {
+        return { session: null, needsEmailConfirmation: true };
+      }
       if (!res.ok || !data?.token || !data?.user) {
         return {
           session: null,
@@ -173,7 +209,7 @@ export const SupabaseService = {
 
   async signIn(email: string, password: string): Promise<AuthResult> {
     const cleanEmail = email.trim().toLowerCase();
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
 
     if (sb) {
       const { data, error } = await sb.auth.signInWithPassword({ email: cleanEmail, password });
@@ -222,7 +258,7 @@ export const SupabaseService = {
   },
 
   async signOut(): Promise<void> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb) {
       await sb.auth.signOut();
     }
@@ -243,7 +279,7 @@ export const SupabaseService = {
     isPro: boolean,
     stripeCustomerId?: string
   ): Promise<void> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb && userId) {
       await sb.from('profiles').upsert({
         id: userId,
@@ -256,20 +292,27 @@ export const SupabaseService = {
   },
 
   subscribeAuthChanges(onChange: () => void): () => void {
-    const sb = getSupabaseClient();
-    if (!sb) return () => undefined;
-    const { data } = sb.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-        onChange();
-      }
+    let unsubscribed = false;
+    let unsubscribeInner: (() => void) | undefined;
+
+    void ensureSupabaseClient().then((sb) => {
+      if (unsubscribed || !sb) return;
+      const { data } = sb.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+          onChange();
+        }
+      });
+      unsubscribeInner = () => data.subscription.unsubscribe();
     });
+
     return () => {
-      data.subscription.unsubscribe();
+      unsubscribed = true;
+      unsubscribeInner?.();
     };
   },
 
   async syncFeatureUsage(userId: string | undefined, feature: ProFeatureKey, usesCount: number): Promise<void> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (!sb || !userId) return;
     await sb.from('feature_usage').upsert(
       {
@@ -283,7 +326,7 @@ export const SupabaseService = {
   },
 
   async loadRemoteUsage(userId: string | undefined): Promise<Partial<FeatureUsageMap> | null> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (!sb || !userId) return null;
     const { data } = await sb.from('feature_usage').select('feature_key, uses_count').eq('user_id', userId);
     if (!data) return null;
@@ -295,7 +338,7 @@ export const SupabaseService = {
   },
 
   async loadSavedDesigns(userId?: string): Promise<SavedDesign[]> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb && userId) {
       const { data } = await sb
         .from('saved_designs')
@@ -322,7 +365,7 @@ export const SupabaseService = {
   },
 
   async saveDesign(design: SavedDesign, userId?: string): Promise<SavedDesign[]> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb && userId) {
       await sb.from('saved_designs').insert({
         id: design.id,
@@ -343,7 +386,7 @@ export const SupabaseService = {
   },
 
   async deleteDesign(id: string, userId?: string): Promise<SavedDesign[]> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb && userId) {
       await sb.from('saved_designs').delete().eq('id', id).eq('user_id', userId);
       return this.loadSavedDesigns(userId);
@@ -357,7 +400,7 @@ export const SupabaseService = {
   },
 
   async loadEvents(userId?: string): Promise<NailEventItem[]> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb && userId) {
       const { data } = await sb
         .from('nail_events')
@@ -384,7 +427,7 @@ export const SupabaseService = {
   },
 
   async saveEvent(item: NailEventItem, userId?: string): Promise<NailEventItem[]> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb && userId) {
       await sb.from('nail_events').insert({
         id: item.id,
@@ -405,7 +448,7 @@ export const SupabaseService = {
   },
 
   async deleteEvent(id: string, userId?: string): Promise<NailEventItem[]> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb && userId) {
       await sb.from('nail_events').delete().eq('id', id).eq('user_id', userId);
       return this.loadEvents(userId);
@@ -419,7 +462,7 @@ export const SupabaseService = {
   },
 
   async loadPressOnProfile(userId?: string): Promise<PressOnProfile> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb && userId) {
       const { data } = await sb
         .from('press_on_profiles')
@@ -444,7 +487,7 @@ export const SupabaseService = {
   },
 
   async savePressOnProfile(profile: PressOnProfile, userId?: string): Promise<void> {
-    const sb = getSupabaseClient();
+    const sb = await ensureSupabaseClient();
     if (sb && userId) {
       await sb.from('press_on_profiles').upsert({
         user_id: userId,

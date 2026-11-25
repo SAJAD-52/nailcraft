@@ -32,11 +32,62 @@ interface SessionClaims {
   exp: number;
 }
 
-const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+function cleanEnv(val: string | undefined): string {
+  return (val || '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function resolveSessionSecret(): string {
+  const explicit = cleanEnv(process.env.SESSION_SECRET);
+  if (explicit) return explicit;
+  const seed =
+    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.STRIPE_SECRET_KEY) ||
+    cleanEnv(process.env.STRIPE_SECRET) ||
+    cleanEnv(process.env.STRIPE_API_KEY) ||
+    cleanEnv(process.env.SUPABASE_ANON_KEY) ||
+    cleanEnv(process.env.VITE_SUPABASE_ANON_KEY) ||
+    cleanEnv(process.env.VERCEL_PROJECT_ID) ||
+    'nailcraft-vercel-session-fallback';
+  return crypto.createHmac('sha256', 'nailcraft-session-v1').update(seed).digest('hex');
+}
+
+const SESSION_SECRET = resolveSessionSecret();
 const USER_STORE_PATH = '/tmp/nailcraft-studio-users.json';
 const SESSION_COOKIE_NAME = 'nc_session';
 const PRO_RECEIPT_COOKIE_NAME = 'nc_pro_receipt';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function getSupabaseEnv() {
+  const url = cleanEnv(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL).replace(/\/+$/, '');
+  const anonKey = cleanEnv(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY);
+  const serviceKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return { url, anonKey, serviceKey, configured: Boolean(url && anonKey) };
+}
+
+async function syncProToSupabaseRest(userId: string, customerId?: string): Promise<void> {
+  const { url, serviceKey } = getSupabaseEnv();
+  if (!url || !serviceKey || !userId || userId === 'guest') return;
+  try {
+    await fetch(`${url}/rest/v1/profiles`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates',
+      },
+      body: JSON.stringify({
+        id: userId,
+        is_pro: true,
+        ...(customerId ? { stripe_customer_id: customerId } : {}),
+        subscription_status: 'active',
+        updated_at: new Date().toISOString(),
+      }),
+    });
+  } catch {
+    // Non-blocking fallback
+  }
+}
 
 const CURRENCY_AMOUNTS: Record<string, { currency: string; unitAmount: number }> = {
   USD: { currency: 'usd', unitAmount: 499 },
@@ -331,11 +382,21 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   const method = (req.method || 'GET').toUpperCase();
 
   if (route === 'health') {
+    const sbEnv = getSupabaseEnv();
     return sendJson(res, 200, {
       ok: true,
       stripeConfigured: Boolean(getStripeClient()),
+      supabaseConfigured: sbEnv.configured,
       sessionSecretConfigured: Boolean(process.env.SESSION_SECRET?.trim()),
       timestamp: new Date().toISOString(),
+    });
+  }
+
+  if (route === 'config') {
+    const sbEnv = getSupabaseEnv();
+    return sendJson(res, 200, {
+      supabaseUrl: sbEnv.url,
+      supabaseAnonKey: sbEnv.anonKey,
     });
   }
 
@@ -352,13 +413,61 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     if (password.length < 6 || password.length > 128) {
       return sendJson(res, 400, { error: 'Password must be at least 6 characters.' });
     }
+
+    const displayName = rawName.slice(0, 48) || rawEmail.split('@')[0];
+    const sbEnv = getSupabaseEnv();
+    if (sbEnv.configured) {
+      try {
+        const sbRes = await fetch(`${sbEnv.url}/auth/v1/signup`, {
+          method: 'POST',
+          headers: {
+            apikey: sbEnv.anonKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            email: rawEmail,
+            password,
+            data: { display_name: displayName },
+          }),
+        });
+        const sbData = (await sbRes.json().catch(() => ({}))) as {
+          user?: { id?: string; email?: string };
+          access_token?: string;
+          msg?: string;
+          error_description?: string;
+          message?: string;
+        };
+        if (!sbRes.ok || !sbData?.user?.id) {
+          return sendJson(res, sbRes.status >= 400 ? sbRes.status : 400, {
+            error: sbData?.msg || sbData?.error_description || sbData?.message || 'Registration failed.',
+          });
+        }
+        if (!sbData.access_token) {
+          return sendJson(res, 200, { needsEmailConfirmation: true });
+        }
+        const record: ServerUserRecord = {
+          id: sbData.user.id,
+          email: rawEmail,
+          displayName,
+          passwordSalt: '',
+          passwordHash: '',
+          isPro: hasVerifiedProReceipt(req),
+          createdAt: new Date().toISOString(),
+        };
+        const token = signSessionToken(record);
+        res.setHeader('Set-Cookie', buildCookieString(SESSION_COOKIE_NAME, token, 60 * 60 * 24 * 14));
+        return sendJson(res, 201, { token, user: publicUserView(record) });
+      } catch {
+        return sendJson(res, 502, { error: 'Unable to reach Supabase authentication service.' });
+      }
+    }
+
     if (getUserByEmail(rawEmail)) {
       return sendJson(res, 409, { error: 'An account with this email already exists. Please sign in.' });
     }
 
     const { salt, hash } = hashPassword(password);
     const id = crypto.randomUUID();
-    const displayName = rawName.slice(0, 48) || rawEmail.split('@')[0];
 
     const record: ServerUserRecord = {
       id,
@@ -384,6 +493,69 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
 
     if (!EMAIL_RE.test(rawEmail) || !password) {
       return sendJson(res, 400, { error: 'Please enter both email and password.' });
+    }
+
+    const sbEnv = getSupabaseEnv();
+    if (sbEnv.configured) {
+      try {
+        const sbRes = await fetch(`${sbEnv.url}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: {
+            apikey: sbEnv.anonKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ email: rawEmail, password }),
+        });
+        const sbData = (await sbRes.json().catch(() => ({}))) as {
+          access_token?: string;
+          user?: { id?: string; email?: string; user_metadata?: { display_name?: string } };
+          error_description?: string;
+          msg?: string;
+        };
+        if (!sbRes.ok || !sbData?.user?.id || !sbData.access_token) {
+          return sendJson(res, 401, {
+            error: sbData?.error_description || sbData?.msg || 'Invalid email or password.',
+          });
+        }
+
+        let isPro = hasVerifiedProReceipt(req);
+        let displayName = sbData.user.user_metadata?.display_name || rawEmail.split('@')[0];
+        try {
+          const profRes = await fetch(
+            `${sbEnv.url}/rest/v1/profiles?id=eq.${encodeURIComponent(sbData.user.id)}&select=display_name,is_pro`,
+            {
+              headers: {
+                apikey: sbEnv.anonKey,
+                Authorization: `Bearer ${sbData.access_token}`,
+              },
+            }
+          );
+          if (profRes.ok) {
+            const rows = (await profRes.json()) as Array<{ display_name?: string; is_pro?: boolean }>;
+            if (rows?.[0]) {
+              if (rows[0].display_name) displayName = rows[0].display_name;
+              if (rows[0].is_pro) isPro = true;
+            }
+          }
+        } catch {
+          // Ignore profile fetch error
+        }
+
+        const record: ServerUserRecord = {
+          id: sbData.user.id,
+          email: rawEmail,
+          displayName,
+          passwordSalt: '',
+          passwordHash: '',
+          isPro,
+          createdAt: new Date().toISOString(),
+        };
+        const token = signSessionToken(record);
+        res.setHeader('Set-Cookie', buildCookieString(SESSION_COOKIE_NAME, token, 60 * 60 * 24 * 14));
+        return sendJson(res, 200, { token, user: publicUserView(record) });
+      } catch {
+        return sendJson(res, 502, { error: 'Unable to reach Supabase authentication service.' });
+      }
     }
 
     const record = getUserByEmail(rawEmail);
@@ -513,6 +685,13 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
           cookiesToSet.push(buildCookieString(SESSION_COOKIE_NAME, signSessionToken(target), 60 * 60 * 24 * 14));
         }
 
+        if (metaUserId && metaUserId !== 'guest') {
+          await syncProToSupabaseRest(
+            metaUserId,
+            typeof session.customer === 'string' ? session.customer : undefined
+          );
+        }
+
         res.setHeader('Set-Cookie', cookiesToSet);
       }
 
@@ -530,7 +709,7 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   if (route === 'stripe/webhook') {
     if (method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' });
     const stripe = getStripeClient();
-    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+    const webhookSecret = cleanEnv(process.env.STRIPE_WEBHOOK_SECRET);
     if (!stripe || !webhookSecret) {
       return sendJson(res, 400, { error: 'Stripe webhook not configured' });
     }
@@ -544,13 +723,21 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
       if (event.type === 'checkout.session.completed') {
         const session = event.data.object as Stripe.Checkout.Session;
         const userId = session.metadata?.userId;
-        const target = userId ? getUserById(userId) : undefined;
-        if (target && session.payment_status === 'paid') {
-          target.isPro = true;
-          if (typeof session.customer === 'string') {
-            target.stripeCustomerId = session.customer;
+        if (session.payment_status === 'paid') {
+          const target = userId ? getUserById(userId) : undefined;
+          if (target) {
+            target.isPro = true;
+            if (typeof session.customer === 'string') {
+              target.stripeCustomerId = session.customer;
+            }
+            putUser(target);
           }
-          putUser(target);
+          if (userId && userId !== 'guest') {
+            await syncProToSupabaseRest(
+              userId,
+              typeof session.customer === 'string' ? session.customer : undefined
+            );
+          }
         }
       }
       return sendJson(res, 200, { received: true, type: event.type });

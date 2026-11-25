@@ -28,10 +28,78 @@ const stripeWebhookSecret = (process.env.STRIPE_WEBHOOK_SECRET || '')
   .trim();
 const stripe = stripeSecret ? new Stripe(stripeSecret) : null;
 
-const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const DATA_DIR = path.join(__dirname, '.data');
+const SESSION_SECRET_PATH = path.join(DATA_DIR, 'session-secret');
+const USER_STORE_PATH = path.join(DATA_DIR, 'users.json');
+const LEGACY_TMP_USER_STORE_PATH = '/tmp/nailcraft-studio-users.json';
+
+function cleanEnvValue(val: string | undefined): string {
+  return (val || '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function resolvePersistentSessionSecret(): string {
+  const fromEnv = cleanEnvValue(process.env.SESSION_SECRET);
+  if (fromEnv) return fromEnv;
+
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (fs.existsSync(SESSION_SECRET_PATH)) {
+      const existing = fs.readFileSync(SESSION_SECRET_PATH, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(SESSION_SECRET_PATH, generated, { encoding: 'utf8', mode: 0o600 });
+    return generated;
+  } catch {
+    const seed =
+      cleanEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+      stripeSecret ||
+      cleanEnvValue(process.env.SUPABASE_ANON_KEY) ||
+      cleanEnvValue(process.env.VITE_SUPABASE_ANON_KEY) ||
+      'nailcraft-studio-persistent-fallback';
+    return crypto.createHmac('sha256', 'nailcraft-session-v1').update(seed).digest('hex');
+  }
+}
+
+const SESSION_SECRET = resolvePersistentSessionSecret();
 const SESSION_COOKIE_NAME = 'nc_session';
 const PRO_RECEIPT_COOKIE_NAME = 'nc_pro_receipt';
-const USER_STORE_PATH = '/tmp/nailcraft-studio-users.json';
+
+function getPublicSupabaseConfig() {
+  const supabaseUrl = cleanEnvValue(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL).replace(/\/+$/, '');
+  const supabaseAnonKey = cleanEnvValue(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY);
+  return {
+    supabaseUrl,
+    supabaseAnonKey,
+    configured: Boolean(supabaseUrl && supabaseAnonKey),
+  };
+}
+
+async function syncProToSupabaseRest(userId: string, customerId?: string): Promise<void> {
+  const supabaseUrl = cleanEnvValue(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL);
+  const serviceKey = cleanEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  if (!supabaseUrl || !serviceKey || !userId || userId === 'guest') return;
+  try {
+    await fetch(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/profiles`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates',
+      },
+      body: JSON.stringify({
+        id: userId,
+        is_pro: true,
+        ...(customerId ? { stripe_customer_id: customerId } : {}),
+        subscription_status: 'active',
+        updated_at: new Date().toISOString(),
+      }),
+    });
+  } catch {
+    // Non-blocking fallback
+  }
+}
 
 interface ServerUserRecord {
   id: string;
@@ -55,26 +123,40 @@ interface SessionClaims {
 const usersByEmail = new Map<string, ServerUserRecord>();
 const usersById = new Map<string, ServerUserRecord>();
 
-function loadUserStore(): void {
+function mergeUsersFromFile(filePath: string): boolean {
+  let loadedAny = false;
   try {
-    if (!fs.existsSync(USER_STORE_PATH)) return;
-    const raw = fs.readFileSync(USER_STORE_PATH, 'utf8');
+    if (!fs.existsSync(filePath)) return false;
+    const raw = fs.readFileSync(filePath, 'utf8');
     const parsed = JSON.parse(raw) as ServerUserRecord[];
     if (Array.isArray(parsed)) {
       for (const u of parsed) {
         if (u && typeof u.email === 'string' && typeof u.id === 'string') {
-          usersByEmail.set(u.email, u);
-          usersById.set(u.id, u);
+          if (!usersByEmail.has(u.email) && !usersById.has(u.id)) {
+            usersByEmail.set(u.email, u);
+            usersById.set(u.id, u);
+            loadedAny = true;
+          }
         }
       }
     }
   } catch {
     // Ignore corrupted temporary store
   }
+  return loadedAny;
+}
+
+function loadUserStore(): void {
+  mergeUsersFromFile(USER_STORE_PATH);
+  const migratedFromTmp = mergeUsersFromFile(LEGACY_TMP_USER_STORE_PATH);
+  if (migratedFromTmp) {
+    saveUserStore();
+  }
 }
 
 function saveUserStore(): void {
   try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(USER_STORE_PATH, JSON.stringify(Array.from(usersById.values()), null, 2), 'utf8');
   } catch {
     // Ignore write failure in read-only environments
@@ -259,13 +341,21 @@ async function startServer() {
       if (event.type === 'checkout.session.completed') {
         const session = event.data.object as Stripe.Checkout.Session;
         const userId = session.metadata?.userId;
-        if (userId && usersById.has(userId) && session.payment_status === 'paid') {
-          const user = usersById.get(userId)!;
-          user.isPro = true;
-          if (typeof session.customer === 'string') {
-            user.stripeCustomerId = session.customer;
+        if (session.payment_status === 'paid') {
+          if (userId && usersById.has(userId)) {
+            const user = usersById.get(userId)!;
+            user.isPro = true;
+            if (typeof session.customer === 'string') {
+              user.stripeCustomerId = session.customer;
+            }
+            saveUserStore();
           }
-          saveUserStore();
+          if (userId && userId !== 'guest') {
+            void syncProToSupabaseRest(
+              userId,
+              typeof session.customer === 'string' ? session.customer : undefined
+            );
+          }
         }
       }
       return res.status(200).json({ received: true, type: event.type });
@@ -283,10 +373,20 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req, res) => {
+    const sbConfig = getPublicSupabaseConfig();
     res.json({
       ok: true,
       stripeConfigured: Boolean(stripe),
+      supabaseConfigured: sbConfig.configured,
       timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/config', (_req, res) => {
+    const sbConfig = getPublicSupabaseConfig();
+    res.json({
+      supabaseUrl: sbConfig.supabaseUrl,
+      supabaseAnonKey: sbConfig.supabaseAnonKey,
     });
   });
 
@@ -460,6 +560,13 @@ async function startServer() {
           usersByEmail.set(target.email, target);
           saveUserStore();
           cookiesToSet.push(buildCookieString(SESSION_COOKIE_NAME, signSessionToken(target), 60 * 60 * 24 * 14));
+        }
+
+        if (metaUserId && metaUserId !== 'guest') {
+          void syncProToSupabaseRest(
+            metaUserId,
+            typeof session.customer === 'string' ? session.customer : undefined
+          );
         }
 
         res.setHeader('Set-Cookie', cookiesToSet);
