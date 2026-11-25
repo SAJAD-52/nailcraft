@@ -23,7 +23,7 @@ export function getSupabaseClient(): SupabaseClient | null {
   return client;
 }
 
-const LOCAL_PRO_GUEST_KEY = 'nailcraft_guest_pro_v1';
+const LEGACY_PRO_GUEST_KEY = 'nailcraft_guest_pro_v1';
 const LOCAL_WARDROBE_KEY = 'nailcraft_wardrobe_v1';
 const LOCAL_EVENTS_KEY = 'nailcraft_events_v1';
 const LOCAL_PRESSON_KEY = 'nailcraft_presson_v1';
@@ -85,13 +85,23 @@ export interface AuthResult {
   needsEmailConfirmation?: boolean;
 }
 
+export interface SessionRestoreResult {
+  session: UserSession | null;
+  paidPro: boolean;
+}
+
 export const SupabaseService = {
-  async getCurrentSession(): Promise<UserSession | null> {
+  async restoreSession(): Promise<SessionRestoreResult> {
+    if (typeof window !== 'undefined') {
+      // Remove any legacy unverified client-side Pro flag
+      window.localStorage.removeItem(LEGACY_PRO_GUEST_KEY);
+    }
+
     const sb = getSupabaseClient();
     if (sb) {
       const { data } = await sb.auth.getSession();
       const user = data.session?.user;
-      if (!user) return null;
+      if (!user) return { session: null, paidPro: false };
 
       const { data: profile } = await sb
         .from('profiles')
@@ -99,35 +109,42 @@ export const SupabaseService = {
         .eq('id', user.id)
         .maybeSingle();
 
+      const isPro = Boolean(profile?.is_pro);
       return {
-        id: user.id,
-        email: user.email || '',
-        displayName: profile?.display_name || user.email?.split('@')[0] || 'Studio Member',
-        isPro: Boolean(profile?.is_pro),
-        isDemo: false,
+        session: {
+          id: user.id,
+          email: user.email || '',
+          displayName: profile?.display_name || user.email?.split('@')[0] || 'Studio Member',
+          isPro,
+          isDemo: false,
+        },
+        paidPro: isPro,
       };
     }
 
-    if (memoryAuthToken) {
-      try {
-        const res = await fetch('/api/auth/me', {
-          headers: { Authorization: `Bearer ${memoryAuthToken}` },
-        });
-        if (res.ok) {
-          const data = await parseJsonResponse<{ user?: UserSession }>(res);
-          if (data?.user) return data.user;
-        }
-      } catch {
-        // Ignore network errors
+    try {
+      const headers: Record<string, string> = {};
+      if (memoryAuthToken) {
+        headers.Authorization = `Bearer ${memoryAuthToken}`;
       }
+      const res = await fetch('/api/auth/me', {
+        credentials: 'include',
+        headers,
+      });
+      if (res.ok) {
+        const data = await parseJsonResponse<{ user?: UserSession | null; paidPro?: boolean }>(res);
+        if (data) {
+          return {
+            session: data.user || null,
+            paidPro: Boolean(data.user?.isPro || data.paidPro),
+          };
+        }
+      }
+    } catch {
+      // Ignore network errors
     }
 
-    return null;
-  },
-
-  getGuestProFallback(): boolean {
-    if (typeof window === 'undefined') return false;
-    return window.localStorage.getItem(LOCAL_PRO_GUEST_KEY) === '1';
+    return { session: null, paidPro: false };
   },
 
   async register(displayName: string, email: string, password: string): Promise<AuthResult> {
@@ -167,7 +184,11 @@ export const SupabaseService = {
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify({ displayName: cleanName, email: cleanEmail, password }),
       });
       const data = await parseJsonResponse<{ token?: string; user?: UserSession; error?: string }>(res);
@@ -200,7 +221,7 @@ export const SupabaseService = {
         displayName: cleanName || cleanEmail.split('@')[0],
         salt,
         hash,
-        isPro: this.getGuestProFallback(),
+        isPro: false,
       };
       saveLocalAccounts([...accounts, account]);
       return {
@@ -208,7 +229,7 @@ export const SupabaseService = {
           id: account.id,
           email: account.email,
           displayName: account.displayName,
-          isPro: account.isPro,
+          isPro: false,
           isDemo: true,
         },
       };
@@ -247,7 +268,11 @@ export const SupabaseService = {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify({ email: cleanEmail, password }),
       });
       const data = await parseJsonResponse<{ token?: string; user?: UserSession; error?: string }>(res);
@@ -278,7 +303,7 @@ export const SupabaseService = {
           id: found.id,
           email: found.email,
           displayName: found.displayName,
-          isPro: found.isPro || this.getGuestProFallback(),
+          isPro: found.isPro,
           isDemo: true,
         },
       };
@@ -293,9 +318,18 @@ export const SupabaseService = {
       await sb.auth.signOut();
     }
     memoryAuthToken = null;
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+    } catch {
+      // Ignore network errors
+    }
   },
 
-  async setProStatus(userId: string | undefined, isPro: boolean): Promise<void> {
+  async syncVerifiedProStatus(userId: string | undefined, isPro: boolean): Promise<void> {
     const sb = getSupabaseClient();
     if (sb && userId) {
       await sb.from('profiles').upsert({
@@ -304,26 +338,6 @@ export const SupabaseService = {
         subscription_status: isPro ? 'active' : 'free',
         updated_at: new Date().toISOString(),
       });
-      return;
-    }
-
-    if (memoryAuthToken) {
-      await fetch('/api/auth/pro-demo', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${memoryAuthToken}`,
-        },
-        body: JSON.stringify({ isPro }),
-      }).catch(() => undefined);
-    }
-
-    if (typeof window !== 'undefined') {
-      if (isPro) {
-        window.localStorage.setItem(LOCAL_PRO_GUEST_KEY, '1');
-      } else {
-        window.localStorage.removeItem(LOCAL_PRO_GUEST_KEY);
-      }
     }
   },
 

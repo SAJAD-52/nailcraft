@@ -18,6 +18,8 @@ const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim() || '';
 const stripe = stripeSecret ? new Stripe(stripeSecret) : null;
 
 const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const SESSION_COOKIE_NAME = 'nc_session';
+const PRO_RECEIPT_COOKIE_NAME = 'nc_pro_receipt';
 const USER_STORE_PATH = '/tmp/nailcraft-studio-users.json';
 
 interface ServerUserRecord {
@@ -29,6 +31,14 @@ interface ServerUserRecord {
   isPro: boolean;
   stripeCustomerId?: string;
   createdAt: string;
+}
+
+interface SessionClaims {
+  sub: string;
+  email: string;
+  displayName: string;
+  isPro: boolean;
+  exp: number;
 }
 
 const usersByEmail = new Map<string, ServerUserRecord>();
@@ -76,14 +86,13 @@ function verifyPassword(password: string, salt: string, expectedHash: string): b
   return crypto.timingSafeEqual(a, b);
 }
 
-function signSessionToken(userId: string): string {
-  const exp = Date.now() + 1000 * 60 * 60 * 24 * 14; // 14 days
-  const payload = Buffer.from(JSON.stringify({ sub: userId, exp })).toString('base64url');
+function signPayload(data: Record<string, unknown>): string {
+  const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-function verifySessionToken(token: string): string | null {
+function verifyPayload<T>(token: string): T | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
@@ -92,24 +101,101 @@ function verifySessionToken(token: string): string | null {
   const b = Buffer.from(expectedSig);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
-      sub?: string;
-      exp?: number;
-    };
-    if (!parsed.sub || !parsed.exp || Date.now() > parsed.exp) return null;
-    return parsed.sub;
+    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as T;
   } catch {
     return null;
   }
 }
 
+function signSessionToken(user: Pick<ServerUserRecord, 'id' | 'email' | 'displayName' | 'isPro'>): string {
+  return signPayload({
+    sub: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    isPro: Boolean(user.isPro),
+    exp: Date.now() + 1000 * 60 * 60 * 24 * 14,
+  });
+}
+
+function verifySessionToken(token: string): SessionClaims | null {
+  const parsed = verifyPayload<Partial<SessionClaims>>(token);
+  if (!parsed?.sub || !parsed.email || !parsed.exp || Date.now() > parsed.exp) return null;
+  return {
+    sub: parsed.sub,
+    email: parsed.email,
+    displayName: parsed.displayName || parsed.email.split('@')[0],
+    isPro: Boolean(parsed.isPro),
+    exp: parsed.exp,
+  };
+}
+
+function parseCookies(req: express.Request): Record<string, string> {
+  const raw = req.headers.cookie || '';
+  const out: Record<string, string> = {};
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function buildCookieString(name: string, value: string, maxAgeSeconds: number): string {
+  return `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None; Partitioned`;
+}
+
+function isSameOriginOrAjax(req: express.Request): boolean {
+  if (req.headers['x-requested-with'] === 'XMLHttpRequest') return true;
+  const origin = req.headers.origin;
+  const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host');
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 function getAuthenticatedUser(req: express.Request): ServerUserRecord | null {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
-  const userId = verifySessionToken(token);
-  if (!userId) return null;
-  return usersById.get(userId) || null;
+  let token: string | null = null;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.slice(7).trim();
+  } else {
+    const cookies = parseCookies(req);
+    token = cookies[SESSION_COOKIE_NAME] || null;
+  }
+
+  if (!token) return null;
+  const claims = verifySessionToken(token);
+  if (!claims) return null;
+
+  const existing = usersById.get(claims.sub) || usersByEmail.get(claims.email);
+  if (existing) return existing;
+
+  return {
+    id: claims.sub,
+    email: claims.email,
+    displayName: claims.displayName,
+    passwordSalt: '',
+    passwordHash: '',
+    isPro: claims.isPro,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function hasVerifiedProReceipt(req: express.Request): boolean {
+  const cookies = parseCookies(req);
+  const raw = cookies[PRO_RECEIPT_COOKIE_NAME];
+  if (!raw) return false;
+  const parsed = verifyPayload<{ paid?: boolean; exp?: number }>(raw);
+  return Boolean(parsed?.paid && parsed.exp && Date.now() < parsed.exp);
 }
 
 function publicUserView(u: ServerUserRecord) {
@@ -149,7 +235,7 @@ async function startServer() {
   // Stripe webhook requires raw body verification
   app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), (req, res) => {
     if (!stripe || !stripeWebhookSecret) {
-      return res.status(200).json({ received: true, mode: 'demo' });
+      return res.status(400).json({ error: 'Stripe webhook not configured' });
     }
 
     const sig = req.headers['stripe-signature'];
@@ -162,7 +248,7 @@ async function startServer() {
       if (event.type === 'checkout.session.completed') {
         const session = event.data.object as Stripe.Checkout.Session;
         const userId = session.metadata?.userId;
-        if (userId && usersById.has(userId)) {
+        if (userId && usersById.has(userId) && session.payment_status === 'paid') {
           const user = usersById.get(userId)!;
           user.isPro = true;
           if (typeof session.customer === 'string') {
@@ -188,7 +274,7 @@ async function startServer() {
     });
   });
 
-  // Server-backed Registration & Sign-In endpoints
+  // Server-backed Registration & Sign-In endpoints with persistent HttpOnly session cookie
   app.post('/api/auth/register', (req, res) => {
     const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -214,7 +300,7 @@ async function startServer() {
       displayName,
       passwordSalt: salt,
       passwordHash: hash,
-      isPro: false,
+      isPro: hasVerifiedProReceipt(req),
       createdAt: new Date().toISOString(),
     };
 
@@ -222,7 +308,8 @@ async function startServer() {
     usersById.set(id, record);
     saveUserStore();
 
-    const token = signSessionToken(id);
+    const token = signSessionToken(record);
+    res.setHeader('Set-Cookie', buildCookieString(SESSION_COOKIE_NAME, token, 60 * 60 * 24 * 14));
     return res.status(201).json({ token, user: publicUserView(record) });
   });
 
@@ -235,49 +322,57 @@ async function startServer() {
     }
 
     const record = usersByEmail.get(rawEmail);
-    if (!record || !verifyPassword(password, record.passwordSalt, record.passwordHash)) {
+    if (!record || !record.passwordHash || !verifyPassword(password, record.passwordSalt, record.passwordHash)) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
-    const token = signSessionToken(record.id);
+    const token = signSessionToken(record);
+    res.setHeader('Set-Cookie', buildCookieString(SESSION_COOKIE_NAME, token, 60 * 60 * 24 * 14));
     return res.json({ token, user: publicUserView(record) });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    if (!isSameOriginOrAjax(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    res.setHeader('Set-Cookie', buildCookieString(SESSION_COOKIE_NAME, '', 0));
+    return res.json({ ok: true });
   });
 
   app.get('/api/auth/me', (req, res) => {
     const user = getAuthenticatedUser(req);
+    const paidPro = hasVerifiedProReceipt(req);
     if (!user) {
+      if (paidPro) {
+        return res.json({ user: null, paidPro: true });
+      }
       return res.status(401).json({ error: 'Not authenticated' });
     }
-    return res.json({ user: publicUserView(user) });
-  });
-
-  app.post('/api/auth/pro-demo', (req, res) => {
-    const user = getAuthenticatedUser(req);
-    const isPro = Boolean(req.body?.isPro);
-    if (user) {
-      user.isPro = isPro;
+    if (paidPro && !user.isPro) {
+      user.isPro = true;
       saveUserStore();
-      return res.json({ ok: true, user: publicUserView(user) });
     }
-    return res.json({ ok: true, isPro });
+    return res.json({ user: publicUserView(user), paidPro: user.isPro });
   });
 
-  // Stripe Checkout Session Creation
+  // Stripe Checkout Session Creation (never grants Pro without real Stripe payment)
   app.post('/api/stripe/create-checkout-session', async (req, res) => {
+    if (!isSameOriginOrAjax(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    if (!stripe) {
+      return res.status(503).json({
+        error: 'Stripe Checkout is not configured yet on this server. Add STRIPE_SECRET_KEY in your environment settings.',
+      });
+    }
+
     const authUser = getAuthenticatedUser(req);
     const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'USD';
     const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().slice(0, 120) : '';
     const validEmail = authUser?.email || (EMAIL_RE.test(rawEmail) ? rawEmail : undefined);
     const userId = authUser?.id || (typeof req.body?.userId === 'string' ? req.body.userId.trim().slice(0, 64) : 'guest');
     const pricing = CURRENCY_AMOUNTS[rawCurrency] ?? CURRENCY_AMOUNTS.USD;
-
-    if (!stripe) {
-      return res.status(200).json({
-        mode: 'demo',
-        message: 'Stripe key not configured on server; demo Pro activation available.',
-        currency: rawCurrency,
-      });
-    }
 
     try {
       const baseUrl = getSafeBaseUrl(req);
@@ -317,31 +412,46 @@ async function startServer() {
   app.get('/api/stripe/verify-session', async (req, res) => {
     const sessionId = typeof req.query.session_id === 'string' ? req.query.session_id.trim() : '';
     if (!sessionId || !stripe) {
-      return res.json({ active: false, mode: stripe ? 'stripe' : 'demo' });
+      return res.json({ active: false });
     }
 
     try {
       const session = await stripe.checkout.sessions.retrieve(sessionId);
-      const active = session.payment_status === 'paid' || session.status === 'complete';
+      const active = session.payment_status === 'paid';
 
       if (active) {
         const authUser = getAuthenticatedUser(req);
         const metaUserId = session.metadata?.userId;
-        const target = authUser || (metaUserId ? usersById.get(metaUserId) : undefined);
+        const target =
+          authUser ||
+          (metaUserId && metaUserId !== 'guest' ? usersById.get(metaUserId) : undefined);
+
+        const cookiesToSet: string[] = [
+          buildCookieString(
+            PRO_RECEIPT_COOKIE_NAME,
+            signPayload({ paid: true, sid: session.id, exp: Date.now() + 1000 * 60 * 60 * 24 * 30 }),
+            60 * 60 * 24 * 30
+          ),
+        ];
+
         if (target) {
           target.isPro = true;
           if (typeof session.customer === 'string') {
             target.stripeCustomerId = session.customer;
           }
+          usersById.set(target.id, target);
+          usersByEmail.set(target.email, target);
           saveUserStore();
+          cookiesToSet.push(buildCookieString(SESSION_COOKIE_NAME, signSessionToken(target), 60 * 60 * 24 * 14));
         }
+
+        res.setHeader('Set-Cookie', cookiesToSet);
       }
 
       return res.json({
         active,
         status: session.status,
         paymentStatus: session.payment_status,
-        mode: 'stripe',
         customerId: session.customer,
       });
     } catch {

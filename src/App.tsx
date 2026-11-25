@@ -141,14 +141,14 @@ export default function App() {
     let mounted = true;
 
     async function init() {
-      const currSession = await SupabaseService.getCurrentSession();
+      const { session: currSession, paidPro } = await SupabaseService.restoreSession();
 
       if (!mounted) return;
 
       if (currSession) {
         setSession(currSession);
-        setIsPro(currSession.isPro);
-      } else if (SupabaseService.getGuestProFallback()) {
+        setIsPro(currSession.isPro || paidPro);
+      } else if (paidPro) {
         setIsPro(true);
       }
 
@@ -159,7 +159,10 @@ export default function App() {
           const verified = await StripeService.verifyCheckoutSession(sid);
           if (verified && mounted) {
             setIsPro(true);
-            await SupabaseService.setProStatus(currSession?.id, true);
+            await SupabaseService.syncVerifiedProStatus(currSession?.id, true);
+            if (currSession) {
+              setSession({ ...currSession, isPro: true });
+            }
           }
         }
         window.history.replaceState({}, '', window.location.pathname);
@@ -358,7 +361,7 @@ export default function App() {
     setEvents(next);
   };
 
-  // Stripe Checkout + Demo Pro Activation
+  // Stripe Checkout (strictly requires verified payment)
   const handleStartCheckout = async () => {
     setCheckoutBusy(true);
     setCheckoutError(null);
@@ -371,30 +374,24 @@ export default function App() {
     });
     setCheckoutBusy(false);
 
-    if (res.error) {
-      setCheckoutError(res.error);
+    if (res.error || !res.url || !res.sessionId) {
+      setCheckoutError(res.error || 'Unable to start Stripe Checkout right now.');
       return;
     }
 
-    if (res.mode === 'stripe' && res.url && res.sessionId) {
-      let inIframe = false;
-      try {
-        inIframe = window.self !== window.top;
-      } catch {
-        inIframe = true;
-      }
-
-      if (inIframe) {
-        // Inside AI Studio / embedded iframe, Stripe blocks framing; open safely via direct link + live polling
-        setPendingCheckoutSession({ url: res.url, sessionId: res.sessionId });
-      } else {
-        window.location.assign(res.url);
-      }
-      return;
+    let inIframe = false;
+    try {
+      inIframe = window.self !== window.top;
+    } catch {
+      inIframe = true;
     }
 
-    // Smooth demo fallback when Stripe server key isn't configured
-    await handleActivateDemoPro();
+    if (inIframe) {
+      // Inside AI Studio / embedded iframe, Stripe blocks framing; open safely via direct link + live polling
+      setPendingCheckoutSession({ url: res.url, sessionId: res.sessionId });
+    } else {
+      window.location.assign(res.url);
+    }
   };
 
   const handleVerifyCheckout = useCallback(
@@ -403,7 +400,7 @@ export default function App() {
       if (ok) {
         triggerTactile(16);
         setIsPro(true);
-        await SupabaseService.setProStatus(session?.id, true);
+        await SupabaseService.syncVerifiedProStatus(session?.id, true);
         if (session) {
           setSession({ ...session, isPro: true });
         }
@@ -417,22 +414,9 @@ export default function App() {
     [session]
   );
 
-  const handleActivateDemoPro = async () => {
-    triggerTactile(16);
-    setIsPro(true);
-    await SupabaseService.setProStatus(session?.id, true);
-    if (session) {
-      setSession({ ...session, isPro: true });
-    }
-    setPendingCheckoutSession(null);
-    setCheckoutError(null);
-    setUpgradeModalOpen(false);
-    setTriggeredFeature(null);
-  };
-
   const syncUserSessionData = async (nextSession: UserSession) => {
     setSession(nextSession);
-    setIsPro(nextSession.isPro || SupabaseService.getGuestProFallback());
+    setIsPro((prev) => prev || nextSession.isPro);
     const [designs, evs, pressOn] = await Promise.all([
       SupabaseService.loadSavedDesigns(nextSession.id),
       SupabaseService.loadEvents(nextSession.id),
@@ -955,7 +939,6 @@ export default function App() {
         }}
         onStartCheckout={handleStartCheckout}
         onVerifyCheckout={handleVerifyCheckout}
-        onActivateDemoPro={handleActivateDemoPro}
         t={t}
       />
 

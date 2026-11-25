@@ -2,10 +2,9 @@ import { CurrencyCode } from '../types/studio';
 import { getAuthToken } from './supabaseService';
 
 export interface CheckoutInitResponse {
-  mode: 'stripe' | 'demo';
+  mode: 'stripe';
   url?: string;
   sessionId?: string;
-  message?: string;
   error?: string;
 }
 
@@ -27,24 +26,33 @@ export const StripeService = {
   }): Promise<CheckoutInitResponse> {
     try {
       const token = getAuthToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
       if (token) headers.Authorization = `Bearer ${token}`;
 
       const res = await fetch('/api/stripe/create-checkout-session', {
         method: 'POST',
+        credentials: 'include',
         headers,
         body: JSON.stringify(params),
       });
       const data = await parseJson<CheckoutInitResponse>(res);
-      if (res.status === 404 || data === null) {
-        return { mode: 'demo', message: 'Demo activation ready.' };
-      }
-      if (!res.ok) {
-        return { mode: 'stripe', error: data.error || 'Checkout request failed' };
+      if (!res.ok || !data || !data.url || !data.sessionId) {
+        return {
+          mode: 'stripe',
+          error:
+            data?.error ||
+            'Stripe Checkout is unavailable on this deployment. Add STRIPE_SECRET_KEY in your server environment variables.',
+        };
       }
       return data;
     } catch {
-      return { mode: 'demo', message: 'Demo activation ready.' };
+      return {
+        mode: 'stripe',
+        error: 'Unable to connect to Stripe Checkout right now. Please try again.',
+      };
     }
   },
 
@@ -55,6 +63,7 @@ export const StripeService = {
       if (token) headers.Authorization = `Bearer ${token}`;
 
       const res = await fetch(`/api/stripe/verify-session?session_id=${encodeURIComponent(sessionId)}`, {
+        credentials: 'include',
         headers,
       });
       if (!res.ok) return false;
@@ -62,17 +71,6 @@ export const StripeService = {
       return Boolean(data?.active);
     } catch {
       return false;
-    }
-  },
-
-  async checkServerStatus(): Promise<{ stripeConfigured: boolean }> {
-    try {
-      const res = await fetch('/api/health');
-      if (!res.ok) return { stripeConfigured: false };
-      const data = await parseJson<{ stripeConfigured?: boolean }>(res);
-      return { stripeConfigured: Boolean(data?.stripeConfigured) };
-    } catch {
-      return { stripeConfigured: false };
     }
   },
 };

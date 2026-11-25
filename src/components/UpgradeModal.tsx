@@ -14,7 +14,6 @@ interface UpgradeModalProps {
   onClose: () => void;
   onStartCheckout: () => void;
   onVerifyCheckout: (sessionId: string) => Promise<boolean>;
-  onActivateDemoPro: () => void;
   t: TranslationDict;
 }
 
@@ -28,7 +27,6 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   onClose,
   onStartCheckout,
   onVerifyCheckout,
-  onActivateDemoPro,
   t,
 }) => {
   const [verifying, setVerifying] = useState(false);
@@ -165,7 +163,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
               )}
             </div>
           ) : (
-            <div className="space-y-2.5 pt-1">
+            <div className="pt-1">
               <button
                 type="button"
                 disabled={isLoading}
@@ -175,14 +173,6 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                 {isLoading
                   ? t.upgradeModal.preparingCheckout
                   : `${t.upgradeModal.checkoutCta} (${priceDisplay}${t.upgradeModal.perMonth})`}
-              </button>
-
-              <button
-                type="button"
-                onClick={onActivateDemoPro}
-                className="w-full rounded-xl border border-[#E8E2E0] bg-white py-3 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D]/40 transition-colors min-h-[44px]"
-              >
-                {t.upgradeModal.demoActivateCta}
               </button>
             </div>
           )}
