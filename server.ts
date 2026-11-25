@@ -68,10 +68,13 @@ const PRO_RECEIPT_COOKIE_NAME = 'nc_pro_receipt';
 function getPublicSupabaseConfig() {
   const supabaseUrl = cleanEnvValue(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL).replace(/\/+$/, '');
   const supabaseAnonKey = cleanEnvValue(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY);
+  const serviceKey = cleanEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY);
   return {
     supabaseUrl,
     supabaseAnonKey,
+    serviceKey,
     configured: Boolean(supabaseUrl && supabaseAnonKey),
+    adminConfigured: Boolean(supabaseUrl && serviceKey),
   };
 }
 
@@ -387,11 +390,12 @@ async function startServer() {
     res.json({
       supabaseUrl: sbConfig.supabaseUrl,
       supabaseAnonKey: sbConfig.supabaseAnonKey,
+      supabaseAdminConfigured: sbConfig.adminConfigured,
     });
   });
 
   // Server-backed Registration & Sign-In endpoints with persistent HttpOnly session cookie
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', async (req, res) => {
     const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const rawName = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : '';
@@ -402,13 +406,105 @@ async function startServer() {
     if (password.length < 6 || password.length > 128) {
       return res.status(400).json({ error: 'Password must be at least 6 characters.' });
     }
+
+    const displayName = rawName.slice(0, 48) || rawEmail.split('@')[0];
+    const sbConfig = getPublicSupabaseConfig();
+
+    if (sbConfig.adminConfigured) {
+      try {
+        const createRes = await fetch(`${sbConfig.supabaseUrl}/auth/v1/admin/users`, {
+          method: 'POST',
+          headers: {
+            apikey: sbConfig.serviceKey,
+            Authorization: `Bearer ${sbConfig.serviceKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            email: rawEmail,
+            password,
+            email_confirm: true,
+            user_metadata: { display_name: displayName },
+          }),
+        });
+        const createData = (await createRes.json().catch(() => ({}))) as {
+          id?: string;
+          msg?: string;
+          message?: string;
+          error_code?: string;
+        };
+        if (!createRes.ok || !createData?.id) {
+          const errMsg = createData?.msg || createData?.message || 'Registration failed.';
+          const isConflict =
+            createRes.status === 422 ||
+            createData?.error_code === 'email_exists' ||
+            /already/i.test(errMsg);
+          return res.status(isConflict ? 409 : 400).json({
+            error: isConflict ? 'An account with this email already exists. Please sign in.' : errMsg,
+          });
+        }
+
+        const tokenRes = await fetch(`${sbConfig.supabaseUrl}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: {
+            apikey: sbConfig.supabaseAnonKey || sbConfig.serviceKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ email: rawEmail, password }),
+        });
+        const tokenData = (await tokenRes.json().catch(() => ({}))) as {
+          access_token?: string;
+          refresh_token?: string;
+        };
+
+        const isPro = hasVerifiedProReceipt(req);
+        await fetch(`${sbConfig.supabaseUrl}/rest/v1/profiles`, {
+          method: 'POST',
+          headers: {
+            apikey: sbConfig.serviceKey,
+            Authorization: `Bearer ${sbConfig.serviceKey}`,
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates',
+          },
+          body: JSON.stringify({
+            id: createData.id,
+            email: rawEmail,
+            display_name: displayName,
+            is_pro: isPro,
+            subscription_status: isPro ? 'active' : 'free',
+            updated_at: new Date().toISOString(),
+          }),
+        }).catch(() => undefined);
+
+        const record: ServerUserRecord = {
+          id: createData.id,
+          email: rawEmail,
+          displayName,
+          passwordSalt: '',
+          passwordHash: '',
+          isPro,
+          createdAt: new Date().toISOString(),
+        };
+        const token = signSessionToken(record);
+        res.setHeader('Set-Cookie', buildCookieString(SESSION_COOKIE_NAME, token, 60 * 60 * 24 * 14));
+        return res.status(201).json({
+          token,
+          user: publicUserView(record),
+          supabaseSession:
+            tokenData?.access_token && tokenData?.refresh_token
+              ? { access_token: tokenData.access_token, refresh_token: tokenData.refresh_token }
+              : undefined,
+        });
+      } catch {
+        return res.status(502).json({ error: 'Unable to reach Supabase authentication service.' });
+      }
+    }
+
     if (usersByEmail.has(rawEmail)) {
       return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
     }
 
     const { salt, hash } = hashPassword(password);
     const id = crypto.randomUUID();
-    const displayName = rawName.slice(0, 48) || rawEmail.split('@')[0];
 
     const record: ServerUserRecord = {
       id,

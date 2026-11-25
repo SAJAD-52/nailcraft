@@ -434,7 +434,6 @@ export default function App() {
   const handleRegister = async (displayName: string, email: string, password: string) => {
     const res = await SupabaseService.register(displayName, email, password);
     if (res.error) return { error: res.error };
-    if (res.needsEmailConfirmation) return { needsEmailConfirmation: true };
     if (res.session) {
       await syncUserSessionData(res.session);
     }

@@ -7,6 +7,7 @@ const buildSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string |
 
 let runtimeSupabaseUrl = buildSupabaseUrl;
 let runtimeSupabaseAnonKey = buildSupabaseAnonKey;
+let runtimeSupabaseAdminConfigured = false;
 let runtimeConfigPromise: Promise<SupabaseClient | null> | null = null;
 
 export const isSupabaseConfigured = Boolean(buildSupabaseUrl && buildSupabaseAnonKey);
@@ -28,24 +29,29 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 async function ensureSupabaseClient(): Promise<SupabaseClient | null> {
-  const existing = getSupabaseClient();
-  if (existing) return existing;
   if (runtimeConfigPromise) return runtimeConfigPromise;
 
   runtimeConfigPromise = (async () => {
     try {
       const res = await fetch('/api/config', { credentials: 'include' });
-      if (!res.ok) return null;
-      const cfg = await parseJsonResponse<{ supabaseUrl?: string; supabaseAnonKey?: string }>(res);
-      if (cfg?.supabaseUrl && cfg?.supabaseAnonKey) {
-        runtimeSupabaseUrl = cfg.supabaseUrl.trim();
-        runtimeSupabaseAnonKey = cfg.supabaseAnonKey.trim();
-        return getSupabaseClient();
+      if (res.ok) {
+        const cfg = await parseJsonResponse<{
+          supabaseUrl?: string;
+          supabaseAnonKey?: string;
+          supabaseAdminConfigured?: boolean;
+        }>(res);
+        runtimeSupabaseAdminConfigured = Boolean(cfg?.supabaseAdminConfigured);
+        if (!runtimeSupabaseUrl && cfg?.supabaseUrl) {
+          runtimeSupabaseUrl = cfg.supabaseUrl.trim();
+        }
+        if (!runtimeSupabaseAnonKey && cfg?.supabaseAnonKey) {
+          runtimeSupabaseAnonKey = cfg.supabaseAnonKey.trim();
+        }
       }
     } catch {
       // Ignore config fetch failure
     }
-    return null;
+    return getSupabaseClient();
   })();
 
   return runtimeConfigPromise;
@@ -77,7 +83,6 @@ export const DEFAULT_PRESSON_PROFILE: PressOnProfile = {
 export interface AuthResult {
   session: UserSession | null;
   error?: string;
-  needsEmailConfirmation?: boolean;
 }
 
 export interface SessionRestoreResult {
@@ -147,7 +152,7 @@ export const SupabaseService = {
     const cleanName = displayName.trim();
     const sb = await ensureSupabaseClient();
 
-    if (sb) {
+    if (sb && !runtimeSupabaseAdminConfigured) {
       const { data, error } = await sb.auth.signUp({
         email: cleanEmail,
         password,
@@ -156,9 +161,24 @@ export const SupabaseService = {
       if (error || !data.user) {
         return { session: null, error: error?.message || 'Registration failed.' };
       }
-      if (!data.session) {
-        return { session: null, needsEmailConfirmation: true };
+      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return { session: null, error: 'An account with this email already exists. Please sign in.' };
       }
+
+      let activeSession = data.session;
+      if (!activeSession) {
+        const signInAttempt = await sb.auth.signInWithPassword({ email: cleanEmail, password });
+        if (signInAttempt.data?.session) {
+          activeSession = signInAttempt.data.session;
+        } else {
+          return {
+            session: null,
+            error:
+              'Instant signup requires disabling "Confirm email" in Supabase Dashboard (Authentication → Providers → Email) or adding SUPABASE_SERVICE_ROLE_KEY on the server.',
+          };
+        }
+      }
+
       await sb.from('profiles').upsert({
         id: data.user.id,
         email: cleanEmail,
@@ -189,16 +209,16 @@ export const SupabaseService = {
         token?: string;
         user?: UserSession;
         error?: string;
-        needsEmailConfirmation?: boolean;
+        supabaseSession?: { access_token: string; refresh_token: string };
       }>(res);
-      if (data?.needsEmailConfirmation) {
-        return { session: null, needsEmailConfirmation: true };
-      }
       if (!res.ok || !data?.token || !data?.user) {
         return {
           session: null,
           error: data?.error || `Unable to create account (HTTP ${res.status}).`,
         };
+      }
+      if (sb && data.supabaseSession?.access_token && data.supabaseSession?.refresh_token) {
+        await sb.auth.setSession(data.supabaseSession);
       }
       memoryAuthToken = data.token;
       return { session: data.user };

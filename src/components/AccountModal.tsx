@@ -12,7 +12,7 @@ interface AccountModalProps {
   usage: FeatureUsageMap;
   onClose: () => void;
   onChangeBrandName: (name: string) => void;
-  onRegister: (displayName: string, email: string, password: string) => Promise<{ error?: string; needsEmailConfirmation?: boolean }>;
+  onRegister: (displayName: string, email: string, password: string) => Promise<{ error?: string }>;
   onSignIn: (email: string, password: string) => Promise<{ error?: string }>;
   onSignOut: () => Promise<void>;
   onOpenUpgrade: () => void;
@@ -56,8 +56,6 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setBusy(false);
       if (res.error) {
         setError(res.error);
-      } else if (res.needsEmailConfirmation) {
-        setNotice(t.accountModal.checkEmailNotice);
       } else {
         setNotice(t.accountModal.authSuccess);
       }
