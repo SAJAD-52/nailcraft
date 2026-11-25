@@ -23,12 +23,40 @@ export interface NailDesign {
   ombreRatio: number; // 15..85
 }
 
+export interface NailAnchor {
+  x: number;
+  y: number;
+  width: number;
+  baseHeight: number;
+  angle: number;
+}
+
+export interface PhotoTransform {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  rotation: number;
+}
+
+export interface CustomCanvasTemplate {
+  photoDataUrl: string;
+  photoTransform: PhotoTransform;
+  anchors: Record<string, NailAnchor>;
+  updatedAt: string;
+}
+
+export interface UserCustomCanvases {
+  hand?: CustomCanvasTemplate;
+  foot?: CustomCanvasTemplate;
+}
+
 export interface StudioState {
   brandName: string;
   skinToneId: string;
   shape: NailShape;
   length: NailLength;
   activeCanvas: 'hand' | 'foot' | 'split';
+  canvasBackgroundMode?: 'studio' | 'custom_photo';
   selectedFinger: FingerId | 'all';
   selectedToe: ToeId | 'all';
   nails: Record<FingerId, NailDesign>;

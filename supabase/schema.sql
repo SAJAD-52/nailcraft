@@ -137,3 +137,19 @@ create policy "Users can manage own nail events"
   on public.nail_events for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- 6. Custom Client Bare-Nail Hand & Foot Photo Templates
+create table if not exists public.user_canvas_photos (
+  user_id uuid references auth.users on delete cascade primary key,
+  hand_template jsonb,
+  foot_template jsonb,
+  updated_at timestamptz default now()
+);
+
+alter table public.user_canvas_photos enable row level security;
+
+drop policy if exists "Users can manage own canvas photos" on public.user_canvas_photos;
+create policy "Users can manage own canvas photos"
+  on public.user_canvas_photos for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

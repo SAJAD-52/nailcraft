@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { Camera, Check, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { BASIC_COLORS, CARE_TIMER_PHASES, SKIN_TONES } from '../../data/catalog';
 import { TranslationDict } from '../../i18n/translations';
 import { NailDesign, NailLength, NailShape, StudioState } from '../../types/studio';
@@ -13,6 +13,7 @@ interface BasicStudioPanelProps {
   onChangeLength: (length: NailLength) => void;
   onApplyColor: (color: string, label?: string) => void;
   onResetCanvas: () => void;
+  onOpenCustomPhotoModal?: (kind: 'hand' | 'foot') => void;
   t: TranslationDict;
 }
 
@@ -24,6 +25,7 @@ export const BasicStudioPanel: React.FC<BasicStudioPanelProps> = ({
   onChangeLength,
   onApplyColor,
   onResetCanvas,
+  onOpenCustomPhotoModal,
   t,
 }) => {
   const shapes: NailShape[] = ['almond', 'coffin', 'square', 'oval', 'stiletto', 'squoval'];
@@ -45,6 +47,34 @@ export const BasicStudioPanel: React.FC<BasicStudioPanelProps> = ({
           <span>{t.basic.resetHand}</span>
         </button>
       </div>
+
+      {onOpenCustomPhotoModal && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerTactile(6);
+            onOpenCustomPhotoModal(state.activeCanvas === 'foot' ? 'foot' : 'hand');
+          }}
+          className="w-full flex items-center justify-between gap-3 rounded-2xl border border-[#E8E2E0] bg-[#FAF8F7] px-3.5 py-3 text-start hover:border-[#8C3B4D]/45 transition-colors min-h-[48px]"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-[#8C3B4D]/10 text-[#8C3B4D] flex items-center justify-center shrink-0">
+              <Camera className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[#1E1818] truncate">
+                {t.customPhoto.uploadOrEdit}
+              </div>
+              <div className="text-[11px] text-[#6B5E5B] truncate">
+                {t.customPhoto.myPhoto} · {t.customPhoto.studioModel}
+              </div>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-[#8C3B4D] whitespace-nowrap shrink-0">
+            {t.customPhoto.uploadBtn}
+          </span>
+        </button>
+      )}
 
       {/* Skin Tone */}
       <div>

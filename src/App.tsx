@@ -17,6 +17,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { AccountModal } from './components/AccountModal';
+import { CustomPhotoModal } from './components/CustomPhotoModal';
 import { NailCanvas } from './components/NailCanvas';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { CareTimerPanel, BasicStudioPanel } from './components/panels/BasicAndTimerPanels';
@@ -34,6 +35,7 @@ import { FeatureUsageMap, UsageTracker } from './services/usageTracker';
 import {
   BrandShade,
   CurrencyCode,
+  CustomCanvasTemplate,
   FingerId,
   FinishType,
   LanguageCode,
@@ -48,6 +50,7 @@ import {
   StudioState,
   StudioToolId,
   ToeId,
+  UserCustomCanvases,
   UserSession,
 } from './types/studio';
 import { CURRENCIES, detectLocaleDefaults } from './utils/currency';
@@ -63,6 +66,7 @@ function createInitialStudioState(): StudioState {
     shape: 'almond',
     length: 'medium',
     activeCanvas: 'hand',
+    canvasBackgroundMode: 'studio',
     selectedFinger: 'all',
     selectedToe: 'all',
     nails: {
@@ -124,6 +128,9 @@ export default function App() {
   const [savedDesigns, setSavedDesigns] = useState<SavedDesign[]>([]);
   const [events, setEvents] = useState<NailEventItem[]>([]);
   const [pressOnProfile, setPressOnProfile] = useState<PressOnProfile>(DEFAULT_PRESSON_PROFILE);
+  const [customCanvases, setCustomCanvases] = useState<UserCustomCanvases>({});
+  const [photoModalOpen, setPhotoModalOpen] = useState<boolean>(false);
+  const [photoModalKind, setPhotoModalKind] = useState<'hand' | 'foot'>('hand');
 
   const sheetDragStartY = useRef<number | null>(null);
 
@@ -169,17 +176,19 @@ export default function App() {
       }
 
       const uid = currSession?.id;
-      const [designs, evs, pressOn, remoteUsage] = await Promise.all([
+      const [designs, evs, pressOn, remoteUsage, loadedCanvases] = await Promise.all([
         SupabaseService.loadSavedDesigns(uid),
         SupabaseService.loadEvents(uid),
         SupabaseService.loadPressOnProfile(uid),
         SupabaseService.loadRemoteUsage(uid),
+        SupabaseService.loadCustomCanvases(uid),
       ]);
 
       if (!mounted) return;
       setSavedDesigns(designs);
       setEvents(evs);
       setPressOnProfile(pressOn);
+      setCustomCanvases(loadedCanvases);
       if (remoteUsage) {
         setUsage((prev) => {
           const merged = { ...prev, ...remoteUsage };
@@ -421,14 +430,16 @@ export default function App() {
   const syncUserSessionData = async (nextSession: UserSession) => {
     setSession(nextSession);
     setIsPro((prev) => prev || nextSession.isPro);
-    const [designs, evs, pressOn] = await Promise.all([
+    const [designs, evs, pressOn, loadedCanvases] = await Promise.all([
       SupabaseService.loadSavedDesigns(nextSession.id),
       SupabaseService.loadEvents(nextSession.id),
       SupabaseService.loadPressOnProfile(nextSession.id),
+      SupabaseService.loadCustomCanvases(nextSession.id),
     ]);
     setSavedDesigns(designs);
     setEvents(evs);
     setPressOnProfile(pressOn);
+    setCustomCanvases(loadedCanvases);
   };
 
   const handleRegister = async (displayName: string, email: string, password: string) => {
@@ -471,7 +482,17 @@ export default function App() {
             onChangeShape={(shape: NailShape) => setStudio((s) => ({ ...s, shape }))}
             onChangeLength={(length: NailLength) => setStudio((s) => ({ ...s, length }))}
             onApplyColor={(color, brandLabel) => updateHandNails({ color, brandLabel })}
-            onResetCanvas={() => setStudio(createInitialStudioState())}
+            onResetCanvas={() =>
+              setStudio((s) => ({
+                ...createInitialStudioState(),
+                brandName: s.brandName,
+                canvasBackgroundMode: s.canvasBackgroundMode,
+              }))
+            }
+            onOpenCustomPhotoModal={(kind) => {
+              setPhotoModalKind(kind);
+              setPhotoModalOpen(true);
+            }}
             t={t}
           />
         );
@@ -796,9 +817,17 @@ export default function App() {
           <section className="rounded-3xl border border-[#E8E2E0] bg-white/80 backdrop-blur-md p-4 sm:p-6 flex flex-col items-center justify-between min-h-[430px] lg:min-h-[600px]">
             <NailCanvas
               state={studio}
+              customCanvases={customCanvases}
               onSelectFinger={(finger) => setStudio((s) => ({ ...s, selectedFinger: finger }))}
               onSelectToe={(toe) => setStudio((s) => ({ ...s, selectedToe: toe }))}
               onChangeCanvasMode={(mode) => setStudio((s) => ({ ...s, activeCanvas: mode }))}
+              onChangeBackgroundMode={(canvasBackgroundMode) =>
+                setStudio((s) => ({ ...s, canvasBackgroundMode }))
+              }
+              onOpenCustomPhotoModal={(kind) => {
+                setPhotoModalKind(kind);
+                setPhotoModalOpen(true);
+              }}
               t={t}
             />
 
@@ -962,6 +991,30 @@ export default function App() {
           setUpgradeModalOpen(true);
         }}
         onResetTrials={handleResetTrials}
+        t={t}
+      />
+
+      {/* Client Bare-Nail Hand & Foot Photo Template Modal */}
+      <CustomPhotoModal
+        isOpen={photoModalOpen}
+        initialKind={photoModalKind}
+        customCanvases={customCanvases}
+        studioState={studio}
+        onClose={() => setPhotoModalOpen(false)}
+        onSaveCanvas={async (kind, template) => {
+          const res = await SupabaseService.saveCustomCanvas(kind, template, session?.id);
+          setCustomCanvases(res.canvases);
+          setStudio((s) => ({
+            ...s,
+            canvasBackgroundMode: 'custom_photo',
+            activeCanvas: s.activeCanvas === 'split' ? 'split' : kind,
+          }));
+          return { cloudSynced: res.cloudSynced, warning: res.warning };
+        }}
+        onDeleteCanvas={async (kind) => {
+          const res = await SupabaseService.saveCustomCanvas(kind, null, session?.id);
+          setCustomCanvases(res.canvases);
+        }}
         t={t}
       />
     </div>

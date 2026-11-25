@@ -1,5 +1,14 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { NailEventItem, PressOnProfile, ProFeatureKey, SavedDesign, UserSession } from '../types/studio';
+import { isSafeImageDataUrl } from '../data/canvasTemplates';
+import {
+  CustomCanvasTemplate,
+  NailEventItem,
+  PressOnProfile,
+  ProFeatureKey,
+  SavedDesign,
+  UserCustomCanvases,
+  UserSession,
+} from '../types/studio';
 import { FeatureUsageMap } from './usageTracker';
 
 const buildSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
@@ -61,6 +70,25 @@ const LEGACY_PRO_GUEST_KEY = 'nailcraft_guest_pro_v1';
 const LOCAL_WARDROBE_KEY = 'nailcraft_wardrobe_v1';
 const LOCAL_EVENTS_KEY = 'nailcraft_events_v1';
 const LOCAL_PRESSON_KEY = 'nailcraft_presson_v1';
+const LOCAL_CUSTOM_CANVAS_KEY = 'nailcraft_custom_canvases_v1';
+
+function sanitizeCustomTemplate(raw: unknown): CustomCanvasTemplate | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Partial<CustomCanvasTemplate>;
+  if (!isSafeImageDataUrl(obj.photoDataUrl)) return undefined;
+  if (!obj.photoTransform || !obj.anchors || typeof obj.anchors !== 'object') return undefined;
+  return {
+    photoDataUrl: obj.photoDataUrl,
+    photoTransform: {
+      scale: Number(obj.photoTransform.scale) || 1,
+      offsetX: Number(obj.photoTransform.offsetX) || 0,
+      offsetY: Number(obj.photoTransform.offsetY) || 0,
+      rotation: Number(obj.photoTransform.rotation) || 0,
+    },
+    anchors: obj.anchors,
+    updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : new Date().toISOString(),
+  };
+}
 
 async function parseJsonResponse<T>(res: Response): Promise<T | null> {
   const ct = res.headers.get('content-type') || '';
@@ -527,5 +555,82 @@ export const SupabaseService = {
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(LOCAL_PRESSON_KEY, JSON.stringify(profile));
     }
+  },
+
+  async loadCustomCanvases(userId?: string): Promise<UserCustomCanvases> {
+    let localCanvases: UserCustomCanvases = {};
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(LOCAL_CUSTOM_CANVAS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as UserCustomCanvases;
+          localCanvases = {
+            hand: sanitizeCustomTemplate(parsed.hand),
+            foot: sanitizeCustomTemplate(parsed.foot),
+          };
+        }
+      } catch {
+        localCanvases = {};
+      }
+    }
+
+    const sb = await ensureSupabaseClient();
+    if (sb && userId) {
+      const { data, error } = await sb
+        .from('user_canvas_photos')
+        .select('hand_template, foot_template')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (!error && data) {
+        const remoteCanvases: UserCustomCanvases = {
+          hand: sanitizeCustomTemplate(data.hand_template) || localCanvases.hand,
+          foot: sanitizeCustomTemplate(data.foot_template) || localCanvases.foot,
+        };
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(LOCAL_CUSTOM_CANVAS_KEY, JSON.stringify(remoteCanvases));
+        }
+        return remoteCanvases;
+      }
+    }
+
+    return localCanvases;
+  },
+
+  async saveCustomCanvas(
+    kind: 'hand' | 'foot',
+    template: CustomCanvasTemplate | null,
+    userId?: string
+  ): Promise<{ canvases: UserCustomCanvases; cloudSynced: boolean; warning?: string }> {
+    const cleanTemplate = template ? sanitizeCustomTemplate(template) : undefined;
+    const current = await this.loadCustomCanvases(userId);
+    const next: UserCustomCanvases = {
+      ...current,
+      [kind]: cleanTemplate,
+    };
+
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LOCAL_CUSTOM_CANVAS_KEY, JSON.stringify(next));
+    }
+
+    const sb = await ensureSupabaseClient();
+    if (sb && userId) {
+      const { error } = await sb.from('user_canvas_photos').upsert({
+        user_id: userId,
+        hand_template: next.hand ?? null,
+        foot_template: next.foot ?? null,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        return {
+          canvases: next,
+          cloudSynced: false,
+          warning: error.message,
+        };
+      }
+      return { canvases: next, cloudSynced: true };
+    }
+
+    return { canvases: next, cloudSynced: false };
   },
 };

@@ -247,6 +247,35 @@ export interface TranslationDict {
     offlineBanner: string;
     close: string;
   };
+  customPhoto: {
+    studioModel: string;
+    myPhoto: string;
+    uploadOrEdit: string;
+    emptyHandTitle: string;
+    emptyFootTitle: string;
+    emptyHint: string;
+    uploadBtn: string;
+    modalTitle: string;
+    modalSubtitle: string;
+    handTab: string;
+    footTab: string;
+    choosePhoto: string;
+    takePhoto: string;
+    guideHint: string;
+    toggleGuide: string;
+    photoZoom: string;
+    photoRotate: string;
+    selectedNailLabel: string;
+    nailSize: string;
+    nailTilt: string;
+    dragHint: string;
+    resetTemplate: string;
+    removePhoto: string;
+    saveAndUse: string;
+    saving: string;
+    savedCloud: string;
+    savedLocal: string;
+  };
 }
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
@@ -461,6 +490,35 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       offlineBanner: 'Offline mode — your saved designs remain available.',
       close: 'Close',
     },
+    customPhoto: {
+      studioModel: 'Studio Model',
+      myPhoto: 'My Photo',
+      uploadOrEdit: 'My Hand / Foot Photo',
+      emptyHandTitle: 'Add your bare-nail hand photo',
+      emptyFootTitle: 'Add your bare-nail foot photo',
+      emptyHint: 'Upload a top-down photo of your bare hand or foot and fit it into the preset template to try any design directly on yourself.',
+      uploadBtn: 'Upload & Fit Photo',
+      modalTitle: 'Your Hand & Foot Photo Template',
+      modalSubtitle: 'Upload a bare-nail photo, align it inside the preset silhouette, and fine-tune each nail.',
+      handTab: 'Hand Photo',
+      footTab: 'Foot Photo',
+      choosePhoto: 'Choose Photo',
+      takePhoto: 'Use Camera',
+      guideHint: 'Place your hand or foot flat with bare nails pointing straight up, then drag the photo or nail markers to align.',
+      toggleGuide: 'Template Guide',
+      photoZoom: 'Photo Zoom',
+      photoRotate: 'Photo Rotation',
+      selectedNailLabel: 'Adjusting Nail',
+      nailSize: 'Nail Size',
+      nailTilt: 'Nail Angle',
+      dragHint: 'Drag the background photo to move it, or drag any nail directly to its exact cuticle.',
+      resetTemplate: 'Reset Template',
+      removePhoto: 'Remove Photo',
+      saveAndUse: 'Save & Use in Studio',
+      saving: 'Saving...',
+      savedCloud: 'Saved to your Supabase account.',
+      savedLocal: 'Saved on this device (sign in to sync to cloud).',
+    },
   },
   fr: {
     appTagline: 'Atelier Ongles Interactif',
@@ -672,6 +730,35 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       iosSteps: 'Touchez Partager dans Safari puis « Sur l’écran d’accueil » pour profiter du mode plein écran.',
       offlineBanner: 'Mode hors ligne — vos créations sauvegardées restent accessibles.',
       close: 'Fermer',
+    },
+    customPhoto: {
+      studioModel: 'Modèle Studio',
+      myPhoto: 'Ma Photo',
+      uploadOrEdit: 'Photo Main / Pied',
+      emptyHandTitle: 'Ajoutez votre main sans vernis',
+      emptyFootTitle: 'Ajoutez votre pied sans vernis',
+      emptyHint: 'Importez une photo de votre main ou pied nu(e) et placez-la dans le gabarit prédéfini pour simuler chaque pose sur vous.',
+      uploadBtn: 'Importer et ajuster',
+      modalTitle: 'Gabarit Photo Main & Pied',
+      modalSubtitle: 'Importez une photo sans ongles artificiels, alignez-la dans le gabarit et ajustez chaque ongle.',
+      handTab: 'Photo Main',
+      footTab: 'Photo Pied',
+      choosePhoto: 'Choisir une photo',
+      takePhoto: 'Appareil photo',
+      guideHint: 'Posez votre main ou pied à plat, doigts vers le haut, puis faites glisser la photo ou chaque ongle.',
+      toggleGuide: 'Guide gabarit',
+      photoZoom: 'Zoom photo',
+      photoRotate: 'Rotation photo',
+      selectedNailLabel: 'Ongle sélectionné',
+      nailSize: 'Taille ongle',
+      nailTilt: 'Inclinaison',
+      dragHint: 'Faites glisser la photo ou déplacez directement chaque ongle sur votre cuticule.',
+      resetTemplate: 'Réinitialiser',
+      removePhoto: 'Supprimer',
+      saveAndUse: 'Enregistrer et utiliser',
+      saving: 'Enregistrement...',
+      savedCloud: 'Enregistré dans votre compte Supabase.',
+      savedLocal: 'Enregistré localement (connectez-vous pour synchroniser).',
     },
   },
   es: {
@@ -885,6 +972,35 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       offlineBanner: 'Modo sin conexión — tus diseños guardados siguen disponibles.',
       close: 'Cerrar',
     },
+    customPhoto: {
+      studioModel: 'Modelo Estudio',
+      myPhoto: 'Mi Foto',
+      uploadOrEdit: 'Mi Mano / Pie',
+      emptyHandTitle: 'Sube una foto de tu mano al natural',
+      emptyFootTitle: 'Sube una foto de tu pie al natural',
+      emptyHint: 'Carga una foto superior de tu mano o pie sin esmalte y ajústala en la plantilla para probar cada diseño sobre ti.',
+      uploadBtn: 'Subir y ajustar foto',
+      modalTitle: 'Plantilla de Tu Mano y Pie',
+      modalSubtitle: 'Sube tu foto sin uñas postizas, alinéala con la guía y ajusta cada uña.',
+      handTab: 'Foto Mano',
+      footTab: 'Foto Pie',
+      choosePhoto: 'Elegir foto',
+      takePhoto: 'Usar cámara',
+      guideHint: 'Coloca tu mano o pie plano hacia arriba y arrastra la foto o las uñas hasta que coincidan.',
+      toggleGuide: 'Guía de plantilla',
+      photoZoom: 'Zoom de foto',
+      photoRotate: 'Rotación',
+      selectedNailLabel: 'Uña seleccionada',
+      nailSize: 'Tamaño de uña',
+      nailTilt: 'Inclinación',
+      dragHint: 'Arrastra la foto para centrarla o mueve cada uña directamente sobre tu cutícula.',
+      resetTemplate: 'Restablecer',
+      removePhoto: 'Eliminar foto',
+      saveAndUse: 'Guardar y usar',
+      saving: 'Guardando...',
+      savedCloud: 'Guardado en tu cuenta de Supabase.',
+      savedLocal: 'Guardado en este dispositivo.',
+    },
   },
   ar: {
     appTagline: 'استوديو تصميم الأظافر التفاعلي',
@@ -1096,6 +1212,35 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       iosSteps: 'اضغطي على زر المشاركة في Safari ثم اختاري "إضافة إلى الشاشة الرئيسية".',
       offlineBanner: 'وضع عدم الاتصال — تصاميمك المحفوظة لا تزال متاحة.',
       close: 'إغلاق',
+    },
+    customPhoto: {
+      studioModel: 'نموذج الاستوديو',
+      myPhoto: 'صورتي',
+      uploadOrEdit: 'صورة يدي / قدمي',
+      emptyHandTitle: 'أضيفي صورة يدك بدون أظافر',
+      emptyFootTitle: 'أضيفي صورة قدمك بدون أظافر',
+      emptyHint: 'ارفعي صورة واضحة ليدك أو قدمك الطبيعية وضعيها داخل القالب الجاهز لتجربة كل الألوان والأشكال مباشرة عليك.',
+      uploadBtn: 'رفع وتثبيت الصورة',
+      modalTitle: 'قالب صورة اليد والقدم الحقيقية',
+      modalSubtitle: 'ارفعي صورة بدون أظافر اصطناعية، ضعيها داخل القالب الجاهز واضبطي موضع كل ظفر بدقة.',
+      handTab: 'صورة اليد',
+      footTab: 'صورة القدم',
+      choosePhoto: 'اختيار صورة',
+      takePhoto: 'التقاط بالكاميرا',
+      guideHint: 'صوّري اليد أو القدم بشكل مستقيم من الأعلى، ثم اسحبي الصورة أو كل ظفر لتتطابق مع القالب.',
+      toggleGuide: 'إظهار القالب',
+      photoZoom: 'تكبير الصورة',
+      photoRotate: 'تدوير الصورة',
+      selectedNailLabel: 'الظفر المحدد',
+      nailSize: 'حجم الظفر',
+      nailTilt: 'ميلان الظفر',
+      dragHint: 'اسحبي الصورة لتحريكها، أو اسحبي أي ظفر مباشرة إلى مكانه الصحيح على صورة يدك.',
+      resetTemplate: 'إعادة ضبط القالب',
+      removePhoto: 'حذف الصورة',
+      saveAndUse: 'حفظ واستخدام في الاستوديو',
+      saving: 'جاري الحفظ...',
+      savedCloud: 'تم الحفظ في حسابك على Supabase.',
+      savedLocal: 'تم الحفظ على هذا الجهاز (سجّلي الدخول للمزامنة السحابية).',
     },
   },
 };
