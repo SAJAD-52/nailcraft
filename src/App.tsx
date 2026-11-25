@@ -539,34 +539,79 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#FAF8F7] text-[#1E1818]">
       <OfflineIndicator message={t.pwa.offlineBanner} />
 
-      {/* Strict 3-Zone Top Navigation Bar */}
-      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F7]/90 backdrop-blur-md border-b border-[#E8E2E0]">
-        <div className="max-w-[1440px] mx-auto px-4 lg:px-6 h-12 lg:h-16 flex items-center justify-between gap-4 lg:gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
+      {/* Strict 3-Zone Luxury Atelier Top Navigation Bar */}
+      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F7]/88 backdrop-blur-xl border-b border-[#E5DDDB]">
+        <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#C5A267]/45 to-transparent" />
+        <div className="max-w-[1440px] mx-auto px-4 lg:px-8 h-14 lg:h-[72px] flex items-center justify-between gap-4 lg:gap-8">
+          {/* Zone 1: Atelier Monogram & Wordmark */}
           <a
             href="#studio"
             onClick={(e) => {
               e.preventDefault();
               handleSelectTool('basic_studio', false);
             }}
-            className="font-display text-xl lg:text-2xl font-semibold tracking-tight text-[#1E1818] whitespace-nowrap shrink-0"
+            className="group inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8C3B4D]/40 rounded-lg"
           >
-            {studio.brandName}
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 32 32"
+              fill="none"
+              aria-hidden="true"
+              className="w-6 h-6 lg:w-7 lg:h-7 shrink-0 transition-transform duration-200 group-hover:scale-[1.04]"
+            >
+              <rect
+                x="1"
+                y="1"
+                width="30"
+                height="30"
+                rx="9"
+                fill="#FFFFFF"
+                stroke="#DFD5D2"
+                strokeWidth="1"
+              />
+              <path
+                d="M16 5.5C13.1 5.5 10.7 9.4 10.7 15.9C10.7 21.5 12.8 26.2 16 26.2C19.2 26.2 21.3 21.5 21.3 15.9C21.3 9.4 18.9 5.5 16 5.5Z"
+                fill="#8C3B4D"
+              />
+              <path
+                d="M11.8 11C13 8.2 14.4 6.5 16 6.5C17.6 6.5 19 8.2 20.2 11C18.8 9.8 17.4 9.3 16 9.3C14.6 9.3 13.2 9.8 11.8 11Z"
+                fill="#D4B27A"
+              />
+              <path
+                d="M13 11.8C12.5 14.3 12.5 18.6 13.2 21.9"
+                stroke="#FAF8F7"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+                opacity="0.85"
+              />
+            </svg>
+            <span className="font-display text-xl lg:text-[26px] font-semibold tracking-[-0.01em] text-[#1E1818]">
+              {studio.brandName}
+            </span>
           </a>
 
-          {/* Zone 2: 4 Clean Single-Line Nav Links (Desktop) */}
-          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#6B5E5B]">
+          {/* Zone 2: 4 Clean Single-Line Editorial Nav Links (Desktop) */}
+          <nav className="hidden lg:flex items-center gap-9 text-[13px] font-medium tracking-[0.02em] text-[#6B5E5B]">
             <button
               type="button"
               onClick={() => handleSelectTool('basic_studio', false)}
-              className="hover:text-[#1E1818] transition-colors whitespace-nowrap shrink-0"
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
+                activeTool !== 'wardrobe_countdown' && !upgradeModalOpen && !accountModalOpen
+                  ? 'text-[#1E1818] after:scale-x-100'
+                  : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
+              }`}
             >
               {t.navStudio}
             </button>
             <button
               type="button"
               onClick={() => handleSelectTool('wardrobe_countdown', false)}
-              className="hover:text-[#1E1818] transition-colors whitespace-nowrap shrink-0"
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
+                activeTool === 'wardrobe_countdown' && !upgradeModalOpen && !accountModalOpen
+                  ? 'text-[#1E1818] after:scale-x-100'
+                  : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
+              }`}
             >
               {t.navWardrobe}
             </button>
@@ -576,14 +621,22 @@ export default function App() {
                 setTriggeredFeature(null);
                 setUpgradeModalOpen(true);
               }}
-              className="hover:text-[#1E1818] transition-colors whitespace-nowrap shrink-0"
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
+                upgradeModalOpen
+                  ? 'text-[#1E1818] after:scale-x-100'
+                  : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
+              }`}
             >
               {t.navPricing}
             </button>
             <button
               type="button"
               onClick={() => setAccountModalOpen(true)}
-              className="hover:text-[#1E1818] transition-colors whitespace-nowrap shrink-0"
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
+                accountModalOpen
+                  ? 'text-[#1E1818] after:scale-x-100'
+                  : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
+              }`}
             >
               {t.navAccount}
             </button>
@@ -601,13 +654,13 @@ export default function App() {
                   setUpgradeModalOpen(true);
                 }
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[38px] ${
+              className={`inline-flex items-center gap-2 rounded-full px-4 lg:px-5 py-2 text-xs font-semibold tracking-[0.01em] transition-all duration-200 active:scale-[0.98] whitespace-nowrap shrink-0 min-h-[40px] ${
                 isPro
-                  ? 'bg-[#1E1818] text-white'
-                  : 'bg-[#8C3B4D] text-white hover:bg-[#732F3E]'
+                  ? 'bg-[#1E1818] text-white ring-1 ring-[#C5A267]/40 hover:bg-[#2B2323]'
+                  : 'bg-gradient-to-b from-[#964255] to-[#7B3041] text-white ring-1 ring-[#C5A267]/25 shadow-[0_4px_14px_rgba(140,59,77,0.20)] hover:shadow-[0_6px_18px_rgba(140,59,77,0.28)]'
               }`}
             >
-              <Crown className="w-3.5 h-3.5 text-[#D4B27A]" />
+              <Crown className="w-3.5 h-3.5 text-[#E3C58E]" />
               <span>{isPro ? t.proActive : `${t.goPro} · ${priceFormatted}`}</span>
             </button>
           </div>
