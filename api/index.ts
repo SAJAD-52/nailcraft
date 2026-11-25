@@ -70,28 +70,124 @@ function getSupabaseEnv() {
   };
 }
 
-async function syncProToSupabaseRest(userId: string, customerId?: string): Promise<void> {
+async function syncProToSupabaseRest(
+  userId?: string,
+  customerId?: string,
+  email?: string
+): Promise<void> {
   const { url, serviceKey } = getSupabaseEnv();
-  if (!url || !serviceKey || !userId || userId === 'guest') return;
+  if (!url || !serviceKey) return;
+  const cleanEmail = email?.trim().toLowerCase();
+
   try {
-    await fetch(`${url}/rest/v1/profiles`, {
-      method: 'POST',
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates',
-      },
-      body: JSON.stringify({
-        id: userId,
-        is_pro: true,
-        ...(customerId ? { stripe_customer_id: customerId } : {}),
-        subscription_status: 'active',
-        updated_at: new Date().toISOString(),
-      }),
-    });
+    if (userId && userId !== 'guest') {
+      await fetch(`${url}/rest/v1/profiles?on_conflict=id`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates',
+        },
+        body: JSON.stringify({
+          id: userId,
+          ...(cleanEmail ? { email: cleanEmail } : {}),
+          is_pro: true,
+          ...(customerId ? { stripe_customer_id: customerId } : {}),
+          subscription_status: 'active',
+          updated_at: new Date().toISOString(),
+        }),
+      });
+    } else if (cleanEmail) {
+      await fetch(`${url}/rest/v1/profiles?email=eq.${encodeURIComponent(cleanEmail)}`, {
+        method: 'PATCH',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          is_pro: true,
+          ...(customerId ? { stripe_customer_id: customerId } : {}),
+          subscription_status: 'active',
+          updated_at: new Date().toISOString(),
+        }),
+      });
+    }
   } catch {
     // Non-blocking fallback
+  }
+}
+
+async function findActiveStripePro(
+  stripeClient: Stripe | null,
+  email?: string,
+  userId?: string
+): Promise<{ active: boolean; customerId?: string }> {
+  if (!stripeClient) return { active: false };
+  const cleanEmail = email?.trim().toLowerCase();
+
+  try {
+    if (cleanEmail) {
+      const customers = await stripeClient.customers.list({ email: cleanEmail, limit: 10 });
+      for (const customer of customers.data) {
+        const subs = await stripeClient.subscriptions.list({
+          customer: customer.id,
+          status: 'all',
+          limit: 10,
+        });
+        if (subs.data.some((s) => s.status === 'active' || s.status === 'trialing')) {
+          return { active: true, customerId: customer.id };
+        }
+        const sessions = await stripeClient.checkout.sessions.list({
+          customer: customer.id,
+          limit: 10,
+        });
+        if (sessions.data.some((s) => s.payment_status === 'paid')) {
+          return { active: true, customerId: customer.id };
+        }
+      }
+    }
+
+    const recentSessions = await stripeClient.checkout.sessions.list({ limit: 40 });
+    for (const s of recentSessions.data) {
+      if (s.payment_status !== 'paid') continue;
+      const sessionEmail = (s.customer_details?.email || s.customer_email || '').trim().toLowerCase();
+      const matchesEmail = Boolean(cleanEmail && sessionEmail === cleanEmail);
+      const matchesUserId = Boolean(userId && userId !== 'guest' && s.metadata?.userId === userId);
+      if (matchesEmail || matchesUserId) {
+        return {
+          active: true,
+          customerId: typeof s.customer === 'string' ? s.customer : undefined,
+        };
+      }
+    }
+  } catch {
+    // Ignore transient Stripe API lookup error
+  }
+
+  return { active: false };
+}
+
+async function verifySupabaseAccessToken(
+  token: string
+): Promise<{ id: string; email: string } | null> {
+  const { url, anonKey, serviceKey } = getSupabaseEnv();
+  const apiKey = anonKey || serviceKey;
+  if (!url || !apiKey || !token) return null;
+  try {
+    const res = await fetch(`${url}/auth/v1/user`, {
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { id?: string; email?: string };
+    if (!data?.id || !data?.email) return null;
+    return { id: data.id, email: data.email.trim().toLowerCase() };
+  } catch {
+    return null;
   }
 }
 
@@ -771,9 +867,13 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
       if (active) {
         const authUser = getAuthenticatedUser(req);
         const metaUserId = session.metadata?.userId;
+        const sessionEmail = (session.customer_details?.email || session.customer_email || authUser?.email || '')
+          .trim()
+          .toLowerCase();
         const target =
           authUser ||
-          (metaUserId && metaUserId !== 'guest' ? getUserById(metaUserId) : undefined);
+          (metaUserId && metaUserId !== 'guest' ? getUserById(metaUserId) : undefined) ||
+          (sessionEmail ? getUserByEmail(sessionEmail) : undefined);
 
         const cookiesToSet: string[] = [
           buildCookieString(PRO_RECEIPT_COOKIE_NAME, signPaidProReceipt(session.id), 60 * 60 * 24 * 30),
@@ -788,12 +888,12 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
           cookiesToSet.push(buildCookieString(SESSION_COOKIE_NAME, signSessionToken(target), 60 * 60 * 24 * 14));
         }
 
-        if (metaUserId && metaUserId !== 'guest') {
-          await syncProToSupabaseRest(
-            metaUserId,
-            typeof session.customer === 'string' ? session.customer : undefined
-          );
-        }
+        const resolvedUserId = authUser?.id || (metaUserId && metaUserId !== 'guest' ? metaUserId : undefined);
+        await syncProToSupabaseRest(
+          resolvedUserId,
+          typeof session.customer === 'string' ? session.customer : undefined,
+          sessionEmail || undefined
+        );
 
         res.setHeader('Set-Cookie', cookiesToSet);
       }
@@ -807,6 +907,48 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     } catch {
       return sendJson(res, 400, { active: false, error: 'Invalid session ID' });
     }
+  }
+
+  if (route === 'stripe/sync-entitlement') {
+    if (method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' });
+    const stripe = getStripeClient();
+    const authRaw = req.headers.authorization;
+    const authHeader = Array.isArray(authRaw) ? authRaw[0] : authRaw;
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+    const serverUser = getAuthenticatedUser(req);
+    const sbUser = !serverUser && bearerToken ? await verifySupabaseAccessToken(bearerToken) : null;
+
+    const userId = serverUser?.id || sbUser?.id;
+    const email = (serverUser?.email || sbUser?.email || '').trim().toLowerCase();
+
+    if (!userId && !email) {
+      return sendJson(res, 401, { isPro: false, error: 'Not authenticated' });
+    }
+
+    const receiptActive = hasVerifiedProReceipt(req) || Boolean(serverUser?.isPro);
+    const stripeMatch = receiptActive
+      ? { active: true, customerId: serverUser?.stripeCustomerId }
+      : await findActiveStripePro(stripe, email || undefined, userId);
+
+    if (!stripeMatch.active) {
+      return sendJson(res, 200, { isPro: false });
+    }
+
+    if (serverUser) {
+      serverUser.isPro = true;
+      if (stripeMatch.customerId) serverUser.stripeCustomerId = stripeMatch.customerId;
+      putUser(serverUser);
+    }
+
+    await syncProToSupabaseRest(userId, stripeMatch.customerId, email || undefined);
+
+    res.setHeader(
+      'Set-Cookie',
+      buildCookieString(PRO_RECEIPT_COOKIE_NAME, signPaidProReceipt('synced'), 60 * 60 * 24 * 30)
+    );
+
+    return sendJson(res, 200, { isPro: true, customerId: stripeMatch.customerId });
   }
 
   if (route === 'stripe/webhook') {

@@ -118,6 +118,49 @@ export interface SessionRestoreResult {
   paidPro: boolean;
 }
 
+async function syncStripeEntitlementWithServer(
+  sb: SupabaseClient | null,
+  params: { id: string; email?: string; accessToken?: string }
+): Promise<boolean> {
+  try {
+    const token = params.accessToken || memoryAuthToken;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch('/api/stripe/sync-entitlement', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ userId: params.id, email: params.email }),
+    });
+    if (!res.ok) return false;
+    const data = await parseJsonResponse<{ isPro?: boolean; customerId?: string }>(res);
+    if (!data?.isPro) return false;
+
+    if (sb && params.id) {
+      await sb
+        .from('profiles')
+        .upsert(
+          {
+            id: params.id,
+            ...(params.email ? { email: params.email } : {}),
+            is_pro: true,
+            ...(data.customerId ? { stripe_customer_id: data.customerId } : {}),
+            subscription_status: 'active',
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        );
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const SupabaseService = {
   async restoreSession(): Promise<SessionRestoreResult> {
     if (typeof window !== 'undefined') {
@@ -129,25 +172,33 @@ export const SupabaseService = {
     if (sb) {
       const { data } = await sb.auth.getSession();
       const user = data.session?.user;
-      if (!user) return { session: null, paidPro: false };
+      if (user) {
+        const { data: profile } = await sb
+          .from('profiles')
+          .select('display_name, is_pro')
+          .eq('id', user.id)
+          .maybeSingle();
 
-      const { data: profile } = await sb
-        .from('profiles')
-        .select('display_name, is_pro')
-        .eq('id', user.id)
-        .maybeSingle();
+        let isPro = Boolean(profile?.is_pro);
+        if (!isPro) {
+          isPro = await syncStripeEntitlementWithServer(sb, {
+            id: user.id,
+            email: user.email || '',
+            accessToken: data.session?.access_token,
+          });
+        }
 
-      const isPro = Boolean(profile?.is_pro);
-      return {
-        session: {
-          id: user.id,
-          email: user.email || '',
-          displayName: profile?.display_name || user.email?.split('@')[0] || 'Studio Member',
-          isPro,
-          isDemo: false,
-        },
-        paidPro: isPro,
-      };
+        return {
+          session: {
+            id: user.id,
+            email: user.email || '',
+            displayName: profile?.display_name || user.email?.split('@')[0] || 'Studio Member',
+            isPro,
+            isDemo: false,
+          },
+          paidPro: isPro,
+        };
+      }
     }
 
     try {
@@ -278,12 +329,21 @@ export const SupabaseService = {
         .eq('id', data.user.id)
         .maybeSingle();
 
+      let isPro = Boolean(profile?.is_pro);
+      if (!isPro) {
+        isPro = await syncStripeEntitlementWithServer(sb, {
+          id: data.user.id,
+          email: cleanEmail,
+          accessToken: data.session?.access_token,
+        });
+      }
+
       return {
         session: {
           id: data.user.id,
           email: cleanEmail,
           displayName: profile?.display_name || cleanEmail.split('@')[0],
-          isPro: Boolean(profile?.is_pro),
+          isPro,
           isDemo: false,
         },
       };
@@ -333,17 +393,22 @@ export const SupabaseService = {
   async syncVerifiedProStatus(
     userId: string | undefined,
     isPro: boolean,
-    stripeCustomerId?: string
+    stripeCustomerId?: string,
+    email?: string
   ): Promise<void> {
     const sb = await ensureSupabaseClient();
     if (sb && userId) {
-      await sb.from('profiles').upsert({
-        id: userId,
-        is_pro: isPro,
-        ...(stripeCustomerId ? { stripe_customer_id: stripeCustomerId } : {}),
-        subscription_status: isPro ? 'active' : 'free',
-        updated_at: new Date().toISOString(),
-      });
+      await sb.from('profiles').upsert(
+        {
+          id: userId,
+          ...(email ? { email: email.trim().toLowerCase() } : {}),
+          is_pro: isPro,
+          ...(stripeCustomerId ? { stripe_customer_id: stripeCustomerId } : {}),
+          subscription_status: isPro ? 'active' : 'free',
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
     }
   },
 

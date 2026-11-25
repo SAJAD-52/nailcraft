@@ -166,7 +166,12 @@ export default function App() {
           const verified = await StripeService.verifyCheckoutSession(sid);
           if (verified.active && mounted) {
             setIsPro(true);
-            await SupabaseService.syncVerifiedProStatus(currSession?.id, true, verified.customerId);
+            await SupabaseService.syncVerifiedProStatus(
+              currSession?.id,
+              true,
+              verified.customerId,
+              currSession?.email
+            );
             if (currSession) {
               setSession({ ...currSession, isPro: true });
             }
@@ -413,7 +418,12 @@ export default function App() {
       if (verified.active) {
         triggerTactile(16);
         setIsPro(true);
-        await SupabaseService.syncVerifiedProStatus(session?.id, true, verified.customerId);
+        await SupabaseService.syncVerifiedProStatus(
+          session?.id,
+          true,
+          verified.customerId,
+          session?.email
+        );
         if (session) {
           setSession({ ...session, isPro: true });
         }
