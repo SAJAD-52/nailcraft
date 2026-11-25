@@ -8,6 +8,12 @@ const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | unde
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 let client: SupabaseClient | null = null;
+// Server Bearer token held strictly in JS memory (never localStorage/sessionStorage)
+let memoryAuthToken: string | null = null;
+
+export function getAuthToken(): string | null {
+  return memoryAuthToken;
+}
 
 export function getSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured) return null;
@@ -17,7 +23,7 @@ export function getSupabaseClient(): SupabaseClient | null {
   return client;
 }
 
-const LOCAL_SESSION_KEY = 'nailcraft_demo_session_v1';
+const LOCAL_PRO_GUEST_KEY = 'nailcraft_guest_pro_v1';
 const LOCAL_WARDROBE_KEY = 'nailcraft_wardrobe_v1';
 const LOCAL_EVENTS_KEY = 'nailcraft_events_v1';
 const LOCAL_PRESSON_KEY = 'nailcraft_presson_v1';
@@ -27,6 +33,12 @@ export const DEFAULT_PRESSON_PROFILE: PressOnProfile = {
   leftMm: { thumb: 16.5, index: 13.0, middle: 14.0, ring: 13.0, pinky: 10.0 },
   rightMm: { thumb: 16.5, index: 13.0, middle: 14.0, ring: 13.0, pinky: 10.0 },
 };
+
+export interface AuthResult {
+  session: UserSession | null;
+  error?: string;
+  needsEmailConfirmation?: boolean;
+}
 
 export const SupabaseService = {
   async getCurrentSession(): Promise<UserSession | null> {
@@ -51,69 +63,119 @@ export const SupabaseService = {
       };
     }
 
-    if (typeof window === 'undefined') return null;
+    if (memoryAuthToken) {
+      try {
+        const res = await fetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${memoryAuthToken}` },
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { user?: UserSession };
+          if (data.user) return data.user;
+        }
+      } catch {
+        // Ignore network errors
+      }
+    }
+
+    return null;
+  },
+
+  getGuestProFallback(): boolean {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem(LOCAL_PRO_GUEST_KEY) === '1';
+  },
+
+  async register(displayName: string, email: string, password: string): Promise<AuthResult> {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = displayName.trim();
+    const sb = getSupabaseClient();
+
+    if (sb) {
+      const { data, error } = await sb.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: { data: { display_name: cleanName || cleanEmail.split('@')[0] } },
+      });
+      if (error || !data.user) {
+        return { session: null, error: error?.message || 'Registration failed.' };
+      }
+      if (!data.session) {
+        return { session: null, needsEmailConfirmation: true };
+      }
+      await sb.from('profiles').upsert({
+        id: data.user.id,
+        email: cleanEmail,
+        display_name: cleanName || cleanEmail.split('@')[0],
+      });
+      return {
+        session: {
+          id: data.user.id,
+          email: cleanEmail,
+          displayName: cleanName || cleanEmail.split('@')[0],
+          isPro: false,
+          isDemo: false,
+        },
+      };
+    }
+
     try {
-      const raw = window.localStorage.getItem(LOCAL_SESSION_KEY);
-      return raw ? (JSON.parse(raw) as UserSession) : null;
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName: cleanName, email: cleanEmail, password }),
+      });
+      const data = (await res.json()) as { token?: string; user?: UserSession; error?: string };
+      if (!res.ok || !data.token || !data.user) {
+        return { session: null, error: data.error || 'Unable to create account.' };
+      }
+      memoryAuthToken = data.token;
+      return { session: data.user };
     } catch {
-      return null;
+      return { session: null, error: 'Network error while creating account.' };
     }
   },
 
-  async signInOrRegister(email: string, password: string): Promise<{ session: UserSession | null; error?: string }> {
-    const sb = getSupabaseClient();
+  async signIn(email: string, password: string): Promise<AuthResult> {
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      return { session: null, error: 'Please enter a valid email address.' };
-    }
+    const sb = getSupabaseClient();
 
     if (sb) {
       const { data, error } = await sb.auth.signInWithPassword({ email: cleanEmail, password });
-      if (error) {
-        const signUp = await sb.auth.signUp({ email: cleanEmail, password });
-        if (signUp.error || !signUp.data.user) {
-          return { session: null, error: signUp.error?.message || error.message };
-        }
-        const newSession: UserSession = {
-          id: signUp.data.user.id,
+      if (error || !data.user) {
+        return { session: null, error: error?.message || 'Invalid email or password.' };
+      }
+      const { data: profile } = await sb
+        .from('profiles')
+        .select('display_name, is_pro')
+        .eq('id', data.user.id)
+        .maybeSingle();
+
+      return {
+        session: {
+          id: data.user.id,
           email: cleanEmail,
-          displayName: cleanEmail.split('@')[0],
-          isPro: false,
+          displayName: profile?.display_name || cleanEmail.split('@')[0],
+          isPro: Boolean(profile?.is_pro),
           isDemo: false,
-        };
-        return { session: newSession };
-      }
-
-      if (data.user) {
-        const { data: profile } = await sb
-          .from('profiles')
-          .select('display_name, is_pro')
-          .eq('id', data.user.id)
-          .maybeSingle();
-
-        return {
-          session: {
-            id: data.user.id,
-            email: cleanEmail,
-            displayName: profile?.display_name || cleanEmail.split('@')[0],
-            isPro: Boolean(profile?.is_pro),
-            isDemo: false,
-          },
-        };
-      }
+        },
+      };
     }
 
-    // Local demo auth fallback
-    const existing = await this.getCurrentSession();
-    const demoSession: UserSession = {
-      id: existing?.id || `demo_${Date.now()}`,
-      email: cleanEmail,
-      displayName: cleanEmail.split('@')[0],
-      isPro: existing?.isPro || false,
-      isDemo: true,
-    };
-    window.localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(demoSession));
-    return { session: demoSession };
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, password }),
+      });
+      const data = (await res.json()) as { token?: string; user?: UserSession; error?: string };
+      if (!res.ok || !data.token || !data.user) {
+        return { session: null, error: data.error || 'Invalid email or password.' };
+      }
+      memoryAuthToken = data.token;
+      return { session: data.user };
+    } catch {
+      return { session: null, error: 'Network error while signing in.' };
+    }
   },
 
   async signOut(): Promise<void> {
@@ -121,9 +183,7 @@ export const SupabaseService = {
     if (sb) {
       await sb.auth.signOut();
     }
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem(LOCAL_SESSION_KEY);
-    }
+    memoryAuthToken = null;
   },
 
   async setProStatus(userId: string | undefined, isPro: boolean): Promise<void> {
@@ -138,21 +198,22 @@ export const SupabaseService = {
       return;
     }
 
+    if (memoryAuthToken) {
+      await fetch('/api/auth/pro-demo', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${memoryAuthToken}`,
+        },
+        body: JSON.stringify({ isPro }),
+      }).catch(() => undefined);
+    }
+
     if (typeof window !== 'undefined') {
-      const current = await this.getCurrentSession();
-      if (current) {
-        window.localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ ...current, isPro }));
+      if (isPro) {
+        window.localStorage.setItem(LOCAL_PRO_GUEST_KEY, '1');
       } else {
-        window.localStorage.setItem(
-          LOCAL_SESSION_KEY,
-          JSON.stringify({
-            id: 'demo_guest',
-            email: 'guest@nailcraft.studio',
-            displayName: 'Atelier Guest',
-            isPro,
-            isDemo: true,
-          })
-        );
+        window.localStorage.removeItem(LOCAL_PRO_GUEST_KEY);
       }
     }
   },

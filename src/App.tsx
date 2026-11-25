@@ -115,6 +115,8 @@ export default function App() {
   const [isPro, setIsPro] = useState<boolean>(false);
   const [stripeConfigured, setStripeConfigured] = useState<boolean>(false);
   const [checkoutBusy, setCheckoutBusy] = useState<boolean>(false);
+  const [pendingCheckoutSession, setPendingCheckoutSession] = useState<{ url: string; sessionId: string } | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const [upgradeModalOpen, setUpgradeModalOpen] = useState<boolean>(false);
   const [triggeredFeature, setTriggeredFeature] = useState<ProFeatureKey | null>(null);
@@ -151,6 +153,8 @@ export default function App() {
       if (currSession) {
         setSession(currSession);
         setIsPro(currSession.isPro);
+      } else if (SupabaseService.getGuestProFallback()) {
+        setIsPro(true);
       }
 
       const params = new URLSearchParams(window.location.search);
@@ -362,6 +366,9 @@ export default function App() {
   // Stripe Checkout + Demo Pro Activation
   const handleStartCheckout = async () => {
     setCheckoutBusy(true);
+    setCheckoutError(null);
+    setPendingCheckoutSession(null);
+
     const res = await StripeService.startProCheckout({
       currency,
       email: session?.email,
@@ -369,14 +376,51 @@ export default function App() {
     });
     setCheckoutBusy(false);
 
-    if (res.mode === 'stripe' && res.url) {
-      window.location.assign(res.url);
+    if (res.error) {
+      setCheckoutError(res.error);
       return;
     }
 
-    // Smooth demo fallback when Stripe server key isn't set in preview
+    if (res.mode === 'stripe' && res.url && res.sessionId) {
+      let inIframe = false;
+      try {
+        inIframe = window.self !== window.top;
+      } catch {
+        inIframe = true;
+      }
+
+      if (inIframe) {
+        // Inside AI Studio / embedded iframe, Stripe blocks framing; open safely via direct link + live polling
+        setPendingCheckoutSession({ url: res.url, sessionId: res.sessionId });
+      } else {
+        window.location.assign(res.url);
+      }
+      return;
+    }
+
+    // Smooth demo fallback when Stripe server key isn't configured
     await handleActivateDemoPro();
   };
+
+  const handleVerifyCheckout = useCallback(
+    async (sessionId: string): Promise<boolean> => {
+      const ok = await StripeService.verifyCheckoutSession(sessionId);
+      if (ok) {
+        triggerTactile(16);
+        setIsPro(true);
+        await SupabaseService.setProStatus(session?.id, true);
+        if (session) {
+          setSession({ ...session, isPro: true });
+        }
+        setPendingCheckoutSession(null);
+        setUpgradeModalOpen(false);
+        setTriggeredFeature(null);
+        return true;
+      }
+      return false;
+    },
+    [session]
+  );
 
   const handleActivateDemoPro = async () => {
     triggerTactile(16);
@@ -385,6 +429,8 @@ export default function App() {
     if (session) {
       setSession({ ...session, isPro: true });
     }
+    setPendingCheckoutSession(null);
+    setCheckoutError(null);
     setUpgradeModalOpen(false);
     setTriggeredFeature(null);
   };
@@ -397,20 +443,34 @@ export default function App() {
     }
   };
 
+  const syncUserSessionData = async (nextSession: UserSession) => {
+    setSession(nextSession);
+    setIsPro(nextSession.isPro || SupabaseService.getGuestProFallback());
+    const [designs, evs, pressOn] = await Promise.all([
+      SupabaseService.loadSavedDesigns(nextSession.id),
+      SupabaseService.loadEvents(nextSession.id),
+      SupabaseService.loadPressOnProfile(nextSession.id),
+    ]);
+    setSavedDesigns(designs);
+    setEvents(evs);
+    setPressOnProfile(pressOn);
+  };
+
+  const handleRegister = async (displayName: string, email: string, password: string) => {
+    const res = await SupabaseService.register(displayName, email, password);
+    if (res.error) return { error: res.error };
+    if (res.needsEmailConfirmation) return { needsEmailConfirmation: true };
+    if (res.session) {
+      await syncUserSessionData(res.session);
+    }
+    return {};
+  };
+
   const handleSignIn = async (email: string, password: string) => {
-    const res = await SupabaseService.signInOrRegister(email, password);
+    const res = await SupabaseService.signIn(email, password);
     if (res.error) return { error: res.error };
     if (res.session) {
-      setSession(res.session);
-      setIsPro(res.session.isPro);
-      const [designs, evs, pressOn] = await Promise.all([
-        SupabaseService.loadSavedDesigns(res.session.id),
-        SupabaseService.loadEvents(res.session.id),
-        SupabaseService.loadPressOnProfile(res.session.id),
-      ]);
-      setSavedDesigns(designs);
-      setEvents(evs);
-      setPressOnProfile(pressOn);
+      await syncUserSessionData(res.session);
     }
     return {};
   };
@@ -898,11 +958,16 @@ export default function App() {
         triggeredFeature={triggeredFeature}
         currency={currency}
         isLoading={checkoutBusy}
+        checkoutSession={pendingCheckoutSession}
+        checkoutError={checkoutError}
         onClose={() => {
           setUpgradeModalOpen(false);
           setTriggeredFeature(null);
+          setPendingCheckoutSession(null);
+          setCheckoutError(null);
         }}
         onStartCheckout={handleStartCheckout}
+        onVerifyCheckout={handleVerifyCheckout}
         onActivateDemoPro={handleActivateDemoPro}
         t={t}
       />
@@ -917,8 +982,13 @@ export default function App() {
         usage={usage}
         onClose={() => setAccountModalOpen(false)}
         onChangeBrandName={(brandName) => setStudio((s) => ({ ...s, brandName }))}
+        onRegister={handleRegister}
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
+        onOpenUpgrade={() => {
+          setTriggeredFeature(null);
+          setUpgradeModalOpen(true);
+        }}
         onResetTrials={handleResetTrials}
         onToggleDemoPro={handleToggleDemoPro}
         t={t}

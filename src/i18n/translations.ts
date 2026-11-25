@@ -207,6 +207,11 @@ export interface TranslationDict {
     perMonth: string;
     benefits: string[];
     checkoutCta: string;
+    preparingCheckout: string;
+    openStripeTab: string;
+    waitingPayment: string;
+    verifyNow: string;
+    paymentNotCompleted: string;
     demoActivateCta: string;
     cancelAnytime: string;
     close: string;
@@ -215,10 +220,17 @@ export interface TranslationDict {
     title: string;
     subtitle: string;
     brandNameLabel: string;
+    signInTab: string;
+    registerTab: string;
+    displayNamePlaceholder: string;
     signInEmail: string;
     signInPassword: string;
     signInBtn: string;
+    registerBtn: string;
     signOutBtn: string;
+    upgradeNowBtn: string;
+    authSuccess: string;
+    checkEmailNotice: string;
     demoAccountHint: string;
     trialStatusTitle: string;
     resetTrialsBtn: string;
@@ -409,25 +421,37 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
         'Unlimited Cloud Wardrobe Saves & Event Countdowns',
       ],
       checkoutCta: 'Continue to Stripe Checkout',
+      preparingCheckout: 'Creating Stripe session...',
+      openStripeTab: 'Open Stripe Payment Page',
+      waitingPayment: 'Complete payment in the new tab—this studio updates automatically.',
+      verifyNow: 'Verify Payment Status',
+      paymentNotCompleted: 'Payment is not marked complete yet. Finish checkout in the Stripe tab, then click verify.',
       demoActivateCta: 'Activate Instant Demo Pro',
       cancelAnytime: 'Cancel anytime · Syncs across web, iOS & Android',
       close: 'Maybe later',
     },
     accountModal: {
       title: 'Studio Account & Sync',
-      subtitle: 'Customize your studio name, sync cloud wardrobe, and manage trial status.',
+      subtitle: 'Create an account, customize your studio name, and manage your Pro plan.',
       brandNameLabel: 'Studio Display Name',
+      signInTab: 'Sign In',
+      registerTab: 'Create Account',
+      displayNamePlaceholder: 'Full Name (e.g. Nadia)',
       signInEmail: 'Email Address',
-      signInPassword: 'Password',
-      signInBtn: 'Sign In / Create Account',
+      signInPassword: 'Password (min 6 characters)',
+      signInBtn: 'Sign In',
+      registerBtn: 'Create Studio Account',
       signOutBtn: 'Sign Out',
-      demoAccountHint: 'Running with local demo storage. Connect Supabase & Stripe keys in environment secrets for live cloud sync.',
+      upgradeNowBtn: 'Upgrade to Pro',
+      authSuccess: 'Account signed in and active.',
+      checkEmailNotice: 'Check your email inbox to confirm your registration.',
+      demoAccountHint: 'Server account & Stripe billing active. Connect Supabase keys to sync across external devices.',
       trialStatusTitle: 'Pro Feature Trial Allowance',
       resetTrialsBtn: 'Reset 2-Use Demo Trials',
       supabaseStatus: 'Cloud Database',
       stripeStatus: 'Billing Provider',
       connected: 'Connected',
-      localDemoMode: 'Demo Fallback',
+      localDemoMode: 'Server Local',
     },
     pwa: {
       installApp: 'Install App',
@@ -609,25 +633,37 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
         'Garde-robe cloud illimitée & comptes à rebours d’événements',
       ],
       checkoutCta: 'Continuer vers Stripe',
+      preparingCheckout: 'Création de la session Stripe...',
+      openStripeTab: 'Ouvrir la page de paiement Stripe',
+      waitingPayment: 'Finalisez le paiement dans le nouvel onglet — le studio se met à jour automatiquement.',
+      verifyNow: 'Vérifier le paiement',
+      paymentNotCompleted: 'Le paiement n’est pas encore confirmé. Finalisez dans l’onglet Stripe puis vérifiez.',
       demoActivateCta: 'Activer Pro Démo Instantané',
       cancelAnytime: 'Sans engagement · Web, iOS & Android',
       close: 'Plus tard',
     },
     accountModal: {
       title: 'Compte & Synchronisation',
-      subtitle: 'Personnalisez le nom de votre atelier et gérez vos essais.',
+      subtitle: 'Créez un compte, personnalisez votre atelier et gérez votre offre Pro.',
       brandNameLabel: 'Nom de l’Atelier',
+      signInTab: 'Connexion',
+      registerTab: 'Créer un compte',
+      displayNamePlaceholder: 'Prénom ou nom complet',
       signInEmail: 'Adresse e-mail',
-      signInPassword: 'Mot de passe',
-      signInBtn: 'Connexion / Inscription',
+      signInPassword: 'Mot de passe (6 caractères min.)',
+      signInBtn: 'Se connecter',
+      registerBtn: 'Créer mon compte',
       signOutBtn: 'Déconnexion',
-      demoAccountHint: 'Stockage local actif. Ajoutez vos clés Supabase et Stripe pour la synchronisation cloud en direct.',
+      upgradeNowBtn: 'Passer à l’offre Pro',
+      authSuccess: 'Compte connecté et actif.',
+      checkEmailNotice: 'Vérifiez votre boîte mail pour confirmer votre inscription.',
+      demoAccountHint: 'Compte serveur et paiement Stripe actifs. Ajoutez vos clés Supabase pour la synchro externe.',
       trialStatusTitle: 'Crédits d’essai Pro',
       resetTrialsBtn: 'Réinitialiser les 2 essais démo',
       supabaseStatus: 'Base Cloud',
       stripeStatus: 'Paiement',
       connected: 'Connecté',
-      localDemoMode: 'Mode Démo Local',
+      localDemoMode: 'Serveur Local',
     },
     pwa: {
       installApp: 'Installer',
@@ -809,25 +845,37 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
         'Colección en la nube ilimitada y cuenta regresiva',
       ],
       checkoutCta: 'Continuar con Stripe',
+      preparingCheckout: 'Creando sesión de Stripe...',
+      openStripeTab: 'Abrir página de pago de Stripe',
+      waitingPayment: 'Completa el pago en la nueva pestaña; el estudio se actualizará automáticamente.',
+      verifyNow: 'Verificar estado del pago',
+      paymentNotCompleted: 'El pago aún no figura completado. Finaliza en la pestaña de Stripe y verifica.',
       demoActivateCta: 'Activar Demo Pro al Instante',
       cancelAnytime: 'Cancela cuando quieras · Web, iOS y Android',
       close: 'Más tarde',
     },
     accountModal: {
       title: 'Cuenta y Sincronización',
-      subtitle: 'Personaliza el nombre del estudio y administra tus pruebas.',
+      subtitle: 'Crea una cuenta, personaliza el estudio y gestiona tu plan Pro.',
       brandNameLabel: 'Nombre del Estudio',
+      signInTab: 'Iniciar Sesión',
+      registerTab: 'Crear Cuenta',
+      displayNamePlaceholder: 'Nombre completo',
       signInEmail: 'Correo electrónico',
-      signInPassword: 'Contraseña',
-      signInBtn: 'Iniciar Sesión / Registro',
+      signInPassword: 'Contraseña (mín. 6 caracteres)',
+      signInBtn: 'Iniciar Sesión',
+      registerBtn: 'Crear Cuenta',
       signOutBtn: 'Cerrar Sesión',
-      demoAccountHint: 'Modo de almacenamiento local activo. Configura Supabase y Stripe para sincronización en la nube.',
+      upgradeNowBtn: 'Mejorar a Pro',
+      authSuccess: 'Sesión iniciada correctamente.',
+      checkEmailNotice: 'Revisa tu correo electrónico para confirmar el registro.',
+      demoAccountHint: 'Cuenta de servidor y Stripe activos. Configura Supabase para sincronización externa.',
       trialStatusTitle: 'Pruebas gratuitas de funciones Pro',
       resetTrialsBtn: 'Reiniciar 2 pruebas demo',
       supabaseStatus: 'Base en la Nube',
       stripeStatus: 'Pasarela de Pago',
       connected: 'Conectado',
-      localDemoMode: 'Modo Demo Local',
+      localDemoMode: 'Servidor Local',
     },
     pwa: {
       installApp: 'Instalar App',
@@ -1009,25 +1057,37 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
         'حفظ غير محدود في الخزانة السحابية والعد التنازلي للمناسبات',
       ],
       checkoutCta: 'المتابعة للدفع عبر Stripe',
+      preparingCheckout: 'جاري تجهيز جلسة الدفع عبر Stripe...',
+      openStripeTab: 'فتح صفحة الدفع الآمنة (Stripe)',
+      waitingPayment: 'أتمّي الدفع في التبويب الجديد — سيتفعّل حسابك هنا تلقائياً فور الدفع.',
+      verifyNow: 'التحقق من إتمام الدفع',
+      paymentNotCompleted: 'لم يتم تأكيد الدفع بعد. أتمّي عملية الدفع في نافذة Stripe ثم اضغطي تحقق.',
       demoActivateCta: 'تفعيل Pro التجريبي فوراً',
       cancelAnytime: 'إلغاء في أي وقت · يعمل على الويب وiOS وAndroid',
       close: 'لاحقاً',
     },
     accountModal: {
       title: 'الحساب والمزامنة',
-      subtitle: 'خصّصي اسم الاستوديو وتابعي حالة المحاولات المجانية.',
+      subtitle: 'أنشئي حسابك، خصّصي اسم الاستوديو، وأديري اشتراك Pro.',
       brandNameLabel: 'اسم الاستوديو',
+      signInTab: 'تسجيل الدخول',
+      registerTab: 'إنشاء حساب جديد',
+      displayNamePlaceholder: 'الاسم الكامل',
       signInEmail: 'البريد الإلكتروني',
-      signInPassword: 'كلمة المرور',
-      signInBtn: 'تسجيل الدخول / إنشاء حساب',
+      signInPassword: 'كلمة المرور (6 أحرف على الأقل)',
+      signInBtn: 'تسجيل الدخول',
+      registerBtn: 'إنشاء حساب الآن',
       signOutBtn: 'تسجيل الخروج',
-      demoAccountHint: 'يعمل الآن بوضع الحفظ المحلي التجريبي. أضيفي مفاتيح Supabase وStripe للمزامنة السحابية الحية.',
+      upgradeNowBtn: 'الترقية إلى Pro',
+      authSuccess: 'تم تسجيل الدخول وتفعيل الحساب بنجاح.',
+      checkEmailNotice: 'تحققي من بريدك الإلكتروني لتأكيد إنشاء الحساب.',
+      demoAccountHint: 'التسجيل والدفع عبر Stripe مفعّلان على الخادم. أضيفي مفاتيح Supabase للمزامنة الخارجية.',
       trialStatusTitle: 'رصيد التجارب المجانية لأدوات Pro',
       resetTrialsBtn: 'إعادة ضبط المحاولتين التجريبيتين',
       supabaseStatus: 'قاعدة البيانات السحابية',
       stripeStatus: 'بوابة الدفع',
       connected: 'متصل',
-      localDemoMode: 'وضع تجريبي محلي',
+      localDemoMode: 'خادم محلي',
     },
     pwa: {
       installApp: 'تثبيت التطبيق',

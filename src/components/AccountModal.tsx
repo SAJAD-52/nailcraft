@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import { Crown, RotateCcw, X } from 'lucide-react';
 import { TranslationDict } from '../i18n/translations';
 import { isSupabaseConfigured } from '../services/supabaseService';
 import { FeatureUsageMap, FREE_USES_PER_PRO_FEATURE, PRO_FEATURE_KEYS, UsageTracker } from '../services/usageTracker';
@@ -14,8 +14,10 @@ interface AccountModalProps {
   usage: FeatureUsageMap;
   onClose: () => void;
   onChangeBrandName: (name: string) => void;
+  onRegister: (displayName: string, email: string, password: string) => Promise<{ error?: string; needsEmailConfirmation?: boolean }>;
   onSignIn: (email: string, password: string) => Promise<{ error?: string }>;
   onSignOut: () => Promise<void>;
+  onOpenUpgrade: () => void;
   onResetTrials: () => void;
   onToggleDemoPro: (next: boolean) => void;
   t: TranslationDict;
@@ -30,15 +32,20 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   usage,
   onClose,
   onChangeBrandName,
+  onRegister,
   onSignIn,
   onSignOut,
+  onOpenUpgrade,
   onResetTrials,
   onToggleDemoPro,
   t,
 }) => {
+  const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
+  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (!isOpen) return null;
@@ -46,10 +53,29 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setBusy(true);
+
+    if (authMode === 'register') {
+      const res = await onRegister(displayName, email, password);
+      setBusy(false);
+      if (res.error) {
+        setError(res.error);
+      } else if (res.needsEmailConfirmation) {
+        setNotice(t.accountModal.checkEmailNotice);
+      } else {
+        setNotice(t.accountModal.authSuccess);
+      }
+      return;
+    }
+
     const res = await onSignIn(email, password);
     setBusy(false);
-    if (res.error) setError(res.error);
+    if (res.error) {
+      setError(res.error);
+    } else {
+      setNotice(t.accountModal.authSuccess);
+    }
   };
 
   return (
@@ -88,47 +114,108 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         {/* Auth Form or Active Session */}
         <div className="rounded-2xl border border-[#E8E2E0] bg-[#FAF8F7] p-4 space-y-3">
           {session ? (
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-[#1E1818] truncate">{session.displayName}</div>
-                <div className="text-xs text-[#6B5E5B] truncate">{session.email}</div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-[#1E1818] truncate">{session.displayName}</div>
+                  <div className="text-xs text-[#6B5E5B] truncate">{session.email}</div>
+                  <div className="mt-1 text-[11px] font-medium text-[#8C3B4D]">
+                    {isPro ? t.proActive : t.freePlan}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="rounded-xl border border-[#E8E2E0] bg-white px-3.5 py-2 text-xs font-medium text-[#1E1818] hover:border-[#8C3B4D] min-h-[40px] shrink-0"
+                >
+                  {t.accountModal.signOutBtn}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="rounded-xl border border-[#E8E2E0] bg-white px-3.5 py-2 text-xs font-medium text-[#1E1818] hover:border-[#8C3B4D] min-h-[40px]"
-              >
-                {t.accountModal.signOutBtn}
-              </button>
+
+              {!isPro && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenUpgrade();
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#8C3B4D] py-2.5 text-xs font-semibold text-white hover:bg-[#732F3E] transition-colors min-h-[42px]"
+                >
+                  <Crown className="w-3.5 h-3.5 text-[#E3C58E]" />
+                  <span>{t.accountModal.upgradeNowBtn}</span>
+                </button>
+              )}
             </div>
           ) : (
-            <form onSubmit={handleAuth} className="space-y-2.5">
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t.accountModal.signInEmail}
-                className="w-full rounded-xl border border-[#E8E2E0] bg-white px-3 py-2 text-xs text-[#1E1818] min-h-[42px]"
-              />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t.accountModal.signInPassword}
-                className="w-full rounded-xl border border-[#E8E2E0] bg-white px-3 py-2 text-xs text-[#1E1818] min-h-[42px]"
-              />
-              {error && <p className="text-xs text-[#8C3B4D]">{error}</p>}
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full rounded-xl bg-[#1E1818] py-2.5 text-xs font-semibold text-white hover:bg-[#332A2A] transition-colors min-h-[42px]"
-              >
-                {t.accountModal.signInBtn}
-              </button>
-            </form>
+            <div className="space-y-3">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-[#E8E2E0]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors min-h-[36px] ${
+                    authMode === 'register' ? 'bg-[#8C3B4D] text-white' : 'text-[#6B5E5B]'
+                  }`}
+                >
+                  {t.accountModal.registerTab}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors min-h-[36px] ${
+                    authMode === 'login' ? 'bg-[#8C3B4D] text-white' : 'text-[#6B5E5B]'
+                  }`}
+                >
+                  {t.accountModal.signInTab}
+                </button>
+              </div>
+
+              <form onSubmit={handleAuth} className="space-y-2.5">
+                {authMode === 'register' && (
+                  <input
+                    type="text"
+                    required
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder={t.accountModal.displayNamePlaceholder}
+                    className="w-full rounded-xl border border-[#E8E2E0] bg-white px-3 py-2 text-xs text-[#1E1818] min-h-[42px]"
+                  />
+                )}
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={t.accountModal.signInEmail}
+                  className="w-full rounded-xl border border-[#E8E2E0] bg-white px-3 py-2 text-xs text-[#1E1818] min-h-[42px]"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t.accountModal.signInPassword}
+                  className="w-full rounded-xl border border-[#E8E2E0] bg-white px-3 py-2 text-xs text-[#1E1818] min-h-[42px]"
+                />
+                {error && <p className="text-xs text-[#8C3B4D] font-medium">{error}</p>}
+                {notice && <p className="text-xs text-emerald-700 font-medium">{notice}</p>}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full rounded-xl bg-[#1E1818] py-2.5 text-xs font-semibold text-white hover:bg-[#332A2A] transition-colors disabled:opacity-60 min-h-[42px]"
+                >
+                  {authMode === 'register' ? t.accountModal.registerBtn : t.accountModal.signInBtn}
+                </button>
+              </form>
+            </div>
           )}
           <p className="text-[11px] text-[#6B5E5B] leading-relaxed">{t.accountModal.demoAccountHint}</p>
         </div>
