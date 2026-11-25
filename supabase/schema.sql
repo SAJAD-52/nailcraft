@@ -33,7 +33,8 @@ create policy "Users can insert own profile"
 drop policy if exists "Users can update own profile" on public.profiles;
 create policy "Users can update own profile"
   on public.profiles for update
-  using (auth.uid() = id);
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
 
 -- Automatically create a profile row whenever a new auth user signs up
 create or replace function public.handle_new_user()
@@ -83,7 +84,8 @@ create policy "Users can insert own feature usage"
 drop policy if exists "Users can update own feature usage" on public.feature_usage;
 create policy "Users can update own feature usage"
   on public.feature_usage for update
-  using (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 -- 3. Saved Designs (Cloud Wardrobe)
 create table if not exists public.saved_designs (
@@ -153,3 +155,33 @@ create policy "Users can manage own canvas photos"
   on public.user_canvas_photos for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- 7. Required Table Privileges for Supabase Roles (prevents Postgres 42501 permission denied)
+grant usage on schema public to anon, authenticated, service_role;
+
+revoke all on table
+  public.profiles,
+  public.feature_usage,
+  public.saved_designs,
+  public.press_on_profiles,
+  public.nail_events,
+  public.user_canvas_photos
+from anon;
+
+grant select, insert, update, delete on table
+  public.profiles,
+  public.feature_usage,
+  public.saved_designs,
+  public.press_on_profiles,
+  public.nail_events,
+  public.user_canvas_photos
+to authenticated;
+
+grant all on table
+  public.profiles,
+  public.feature_usage,
+  public.saved_designs,
+  public.press_on_profiles,
+  public.nail_events,
+  public.user_canvas_photos
+to service_role;

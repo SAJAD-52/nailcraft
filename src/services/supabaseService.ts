@@ -398,6 +398,8 @@ export const SupabaseService = {
   ): Promise<void> {
     const sb = await ensureSupabaseClient();
     if (sb && userId) {
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id !== userId) return;
       await sb.from('profiles').upsert(
         {
           id: userId,
@@ -435,6 +437,8 @@ export const SupabaseService = {
   async syncFeatureUsage(userId: string | undefined, feature: ProFeatureKey, usesCount: number): Promise<void> {
     const sb = await ensureSupabaseClient();
     if (!sb || !userId) return;
+    const { data: sessionData } = await sb.auth.getSession();
+    if (sessionData.session?.user?.id !== userId) return;
     await sb.from('feature_usage').upsert(
       {
         user_id: userId,
@@ -449,8 +453,13 @@ export const SupabaseService = {
   async loadRemoteUsage(userId: string | undefined): Promise<Partial<FeatureUsageMap> | null> {
     const sb = await ensureSupabaseClient();
     if (!sb || !userId) return null;
-    const { data } = await sb.from('feature_usage').select('feature_key, uses_count').eq('user_id', userId);
-    if (!data) return null;
+    const { data: sessionData } = await sb.auth.getSession();
+    if (sessionData.session?.user?.id !== userId) return null;
+    const { data, error } = await sb
+      .from('feature_usage')
+      .select('feature_key, uses_count')
+      .eq('user_id', userId);
+    if (error || !data) return null;
     const map: Partial<FeatureUsageMap> = {};
     for (const row of data) {
       map[row.feature_key as ProFeatureKey] = row.uses_count;
@@ -642,17 +651,20 @@ export const SupabaseService = {
   async loadPressOnProfile(userId?: string): Promise<PressOnProfile> {
     const sb = await ensureSupabaseClient();
     if (sb && userId) {
-      const { data } = await sb
-        .from('press_on_profiles')
-        .select('pixels_per_mm, sizes_json')
-        .eq('user_id', userId)
-        .maybeSingle();
-      if (data?.sizes_json) {
-        return {
-          pixelsPerMm: Number(data.pixels_per_mm) || 3.78,
-          leftMm: data.sizes_json.leftMm || DEFAULT_PRESSON_PROFILE.leftMm,
-          rightMm: data.sizes_json.rightMm || DEFAULT_PRESSON_PROFILE.rightMm,
-        };
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        const { data, error } = await sb
+          .from('press_on_profiles')
+          .select('pixels_per_mm, sizes_json')
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (!error && data?.sizes_json) {
+          return {
+            pixelsPerMm: Number(data.pixels_per_mm) || 3.78,
+            leftMm: data.sizes_json.leftMm || DEFAULT_PRESSON_PROFILE.leftMm,
+            rightMm: data.sizes_json.rightMm || DEFAULT_PRESSON_PROFILE.rightMm,
+          };
+        }
       }
     }
     if (typeof window === 'undefined') return DEFAULT_PRESSON_PROFILE;
@@ -665,17 +677,20 @@ export const SupabaseService = {
   },
 
   async savePressOnProfile(profile: PressOnProfile, userId?: string): Promise<void> {
-    const sb = await ensureSupabaseClient();
-    if (sb && userId) {
-      await sb.from('press_on_profiles').upsert({
-        user_id: userId,
-        pixels_per_mm: profile.pixelsPerMm,
-        sizes_json: { leftMm: profile.leftMm, rightMm: profile.rightMm },
-        updated_at: new Date().toISOString(),
-      });
-    }
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(LOCAL_PRESSON_KEY, JSON.stringify(profile));
+    }
+    const sb = await ensureSupabaseClient();
+    if (sb && userId) {
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        await sb.from('press_on_profiles').upsert({
+          user_id: userId,
+          pixels_per_mm: profile.pixelsPerMm,
+          sizes_json: { leftMm: profile.leftMm, rightMm: profile.rightMm },
+          updated_at: new Date().toISOString(),
+        });
+      }
     }
   },
 
@@ -698,21 +713,24 @@ export const SupabaseService = {
 
     const sb = await ensureSupabaseClient();
     if (sb && userId) {
-      const { data, error } = await sb
-        .from('user_canvas_photos')
-        .select('hand_template, foot_template')
-        .eq('user_id', userId)
-        .maybeSingle();
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        const { data, error } = await sb
+          .from('user_canvas_photos')
+          .select('hand_template, foot_template')
+          .eq('user_id', userId)
+          .maybeSingle();
 
-      if (!error && data) {
-        const remoteCanvases: UserCustomCanvases = {
-          hand: sanitizeCustomTemplate(data.hand_template) || localCanvases.hand,
-          foot: sanitizeCustomTemplate(data.foot_template) || localCanvases.foot,
-        };
-        if (typeof window !== 'undefined') {
-          window.localStorage.setItem(LOCAL_CUSTOM_CANVAS_KEY, JSON.stringify(remoteCanvases));
+        if (!error && data) {
+          const remoteCanvases: UserCustomCanvases = {
+            hand: sanitizeCustomTemplate(data.hand_template) || localCanvases.hand,
+            foot: sanitizeCustomTemplate(data.foot_template) || localCanvases.foot,
+          };
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem(LOCAL_CUSTOM_CANVAS_KEY, JSON.stringify(remoteCanvases));
+          }
+          return remoteCanvases;
         }
-        return remoteCanvases;
       }
     }
 
@@ -737,20 +755,23 @@ export const SupabaseService = {
 
     const sb = await ensureSupabaseClient();
     if (sb && userId) {
-      const { error } = await sb.from('user_canvas_photos').upsert({
-        user_id: userId,
-        hand_template: next.hand ?? null,
-        foot_template: next.foot ?? null,
-        updated_at: new Date().toISOString(),
-      });
-      if (error) {
-        return {
-          canvases: next,
-          cloudSynced: false,
-          warning: error.message,
-        };
+      const { data: sessionData } = await sb.auth.getSession();
+      if (sessionData.session?.user?.id === userId) {
+        const { error } = await sb.from('user_canvas_photos').upsert({
+          user_id: userId,
+          hand_template: next.hand ?? null,
+          foot_template: next.foot ?? null,
+          updated_at: new Date().toISOString(),
+        });
+        if (error) {
+          return {
+            canvases: next,
+            cloudSynced: false,
+            warning: error.message,
+          };
+        }
+        return { canvases: next, cloudSynced: true };
       }
-      return { canvases: next, cloudSynced: true };
     }
 
     return { canvases: next, cloudSynced: false };
