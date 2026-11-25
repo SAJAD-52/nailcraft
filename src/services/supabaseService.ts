@@ -27,6 +27,51 @@ const LOCAL_PRO_GUEST_KEY = 'nailcraft_guest_pro_v1';
 const LOCAL_WARDROBE_KEY = 'nailcraft_wardrobe_v1';
 const LOCAL_EVENTS_KEY = 'nailcraft_events_v1';
 const LOCAL_PRESSON_KEY = 'nailcraft_presson_v1';
+const LOCAL_USERS_KEY = 'nailcraft_local_accounts_v1';
+
+interface LocalFallbackAccount {
+  id: string;
+  email: string;
+  displayName: string;
+  salt: string;
+  hash: string;
+  isPro: boolean;
+}
+
+async function hashLocalPassword(password: string, saltHex: string): Promise<string> {
+  const data = new TextEncoder().encode(`${saltHex}:${password}`);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function loadLocalAccounts(): LocalFallbackAccount[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_USERS_KEY);
+    return raw ? (JSON.parse(raw) as LocalFallbackAccount[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalAccounts(accounts: LocalFallbackAccount[]) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(accounts));
+}
+
+async function parseJsonResponse<T>(res: Response): Promise<T | null> {
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.toLowerCase().includes('application/json')) {
+    return null;
+  }
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
 
 export const DEFAULT_PRESSON_PROFILE: PressOnProfile = {
   pixelsPerMm: 3.78,
@@ -69,8 +114,8 @@ export const SupabaseService = {
           headers: { Authorization: `Bearer ${memoryAuthToken}` },
         });
         if (res.ok) {
-          const data = (await res.json()) as { user?: UserSession };
-          if (data.user) return data.user;
+          const data = await parseJsonResponse<{ user?: UserSession }>(res);
+          if (data?.user) return data.user;
         }
       } catch {
         // Ignore network errors
@@ -118,21 +163,58 @@ export const SupabaseService = {
       };
     }
 
+    let apiMissingOrNonJson = false;
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ displayName: cleanName, email: cleanEmail, password }),
       });
-      const data = (await res.json()) as { token?: string; user?: UserSession; error?: string };
-      if (!res.ok || !data.token || !data.user) {
+      const data = await parseJsonResponse<{ token?: string; user?: UserSession; error?: string }>(res);
+      if (res.status === 404 || data === null) {
+        apiMissingOrNonJson = true;
+      } else if (!res.ok || !data.token || !data.user) {
         return { session: null, error: data.error || 'Unable to create account.' };
+      } else {
+        memoryAuthToken = data.token;
+        return { session: data.user };
       }
-      memoryAuthToken = data.token;
-      return { session: data.user };
     } catch {
-      return { session: null, error: 'Network error while creating account.' };
+      apiMissingOrNonJson = true;
     }
+
+    if (apiMissingOrNonJson && typeof window !== 'undefined' && crypto?.subtle) {
+      const accounts = loadLocalAccounts();
+      if (accounts.some((a) => a.email === cleanEmail)) {
+        return { session: null, error: 'An account with this email already exists. Please sign in.' };
+      }
+      const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+      const salt = Array.from(saltBytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      const hash = await hashLocalPassword(password, salt);
+      const id = crypto.randomUUID ? crypto.randomUUID() : `local_${Date.now()}`;
+      const account: LocalFallbackAccount = {
+        id,
+        email: cleanEmail,
+        displayName: cleanName || cleanEmail.split('@')[0],
+        salt,
+        hash,
+        isPro: this.getGuestProFallback(),
+      };
+      saveLocalAccounts([...accounts, account]);
+      return {
+        session: {
+          id: account.id,
+          email: account.email,
+          displayName: account.displayName,
+          isPro: account.isPro,
+          isDemo: true,
+        },
+      };
+    }
+
+    return { session: null, error: 'Unable to create account right now.' };
   },
 
   async signIn(email: string, password: string): Promise<AuthResult> {
@@ -161,21 +243,48 @@ export const SupabaseService = {
       };
     }
 
+    let apiMissingOrNonJson = false;
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cleanEmail, password }),
       });
-      const data = (await res.json()) as { token?: string; user?: UserSession; error?: string };
-      if (!res.ok || !data.token || !data.user) {
+      const data = await parseJsonResponse<{ token?: string; user?: UserSession; error?: string }>(res);
+      if (res.status === 404 || data === null) {
+        apiMissingOrNonJson = true;
+      } else if (!res.ok || !data.token || !data.user) {
         return { session: null, error: data.error || 'Invalid email or password.' };
+      } else {
+        memoryAuthToken = data.token;
+        return { session: data.user };
       }
-      memoryAuthToken = data.token;
-      return { session: data.user };
     } catch {
-      return { session: null, error: 'Network error while signing in.' };
+      apiMissingOrNonJson = true;
     }
+
+    if (apiMissingOrNonJson && typeof window !== 'undefined' && crypto?.subtle) {
+      const accounts = loadLocalAccounts();
+      const found = accounts.find((a) => a.email === cleanEmail);
+      if (!found) {
+        return { session: null, error: 'Invalid email or password.' };
+      }
+      const hash = await hashLocalPassword(password, found.salt);
+      if (hash !== found.hash) {
+        return { session: null, error: 'Invalid email or password.' };
+      }
+      return {
+        session: {
+          id: found.id,
+          email: found.email,
+          displayName: found.displayName,
+          isPro: found.isPro || this.getGuestProFallback(),
+          isDemo: true,
+        },
+      };
+    }
+
+    return { session: null, error: 'Unable to sign in right now.' };
   },
 
   async signOut(): Promise<void> {

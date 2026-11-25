@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Crown, RotateCcw, X } from 'lucide-react';
 import { TranslationDict } from '../i18n/translations';
-import { isSupabaseConfigured } from '../services/supabaseService';
 import { FeatureUsageMap, FREE_USES_PER_PRO_FEATURE, PRO_FEATURE_KEYS, UsageTracker } from '../services/usageTracker';
 import { UserSession } from '../types/studio';
 
@@ -10,7 +9,6 @@ interface AccountModalProps {
   brandName: string;
   session: UserSession | null;
   isPro: boolean;
-  stripeConfigured: boolean;
   usage: FeatureUsageMap;
   onClose: () => void;
   onChangeBrandName: (name: string) => void;
@@ -19,7 +17,6 @@ interface AccountModalProps {
   onSignOut: () => Promise<void>;
   onOpenUpgrade: () => void;
   onResetTrials: () => void;
-  onToggleDemoPro: (next: boolean) => void;
   t: TranslationDict;
 }
 
@@ -28,7 +25,6 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   brandName,
   session,
   isPro,
-  stripeConfigured,
   usage,
   onClose,
   onChangeBrandName,
@@ -37,7 +33,6 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onSignOut,
   onOpenUpgrade,
   onResetTrials,
-  onToggleDemoPro,
   t,
 }) => {
   const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
@@ -217,46 +212,20 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               </form>
             </div>
           )}
-          <p className="text-[11px] text-[#6B5E5B] leading-relaxed">{t.accountModal.demoAccountHint}</p>
-        </div>
-
-        {/* Cloud & Payment Integration Readiness */}
-        <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="rounded-xl border border-[#E8E2E0] p-3">
-            <div className="text-[#6B5E5B]">{t.accountModal.supabaseStatus}</div>
-            <div className="mt-1 font-semibold text-[#1E1818]">
-              {isSupabaseConfigured ? t.accountModal.connected : t.accountModal.localDemoMode}
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#E8E2E0] p-3">
-            <div className="text-[#6B5E5B]">{t.accountModal.stripeStatus}</div>
-            <div className="mt-1 font-semibold text-[#1E1818]">
-              {stripeConfigured ? t.accountModal.connected : t.accountModal.localDemoMode}
-            </div>
-          </div>
         </div>
 
         {/* Pro Feature Trial Status + Reset */}
         <div className="space-y-3 pt-2 border-t border-[#E8E2E0]">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-[#1E1818]">{t.accountModal.trialStatusTitle}</h3>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onToggleDemoPro(!isPro)}
-                className="text-xs font-medium text-[#8C3B4D] hover:underline"
-              >
-                {isPro ? t.freePlan : t.proActive}
-              </button>
-              <button
-                type="button"
-                onClick={onResetTrials}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#6B5E5B] hover:text-[#1E1818]"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>{t.accountModal.resetTrialsBtn}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onResetTrials}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#6B5E5B] hover:text-[#1E1818]"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>{t.accountModal.resetTrialsBtn}</span>
+            </button>
           </div>
 
           <div className="divide-y divide-[#E8E2E0] border border-[#E8E2E0] rounded-xl">

@@ -9,6 +9,16 @@ export interface CheckoutInitResponse {
   error?: string;
 }
 
+async function parseJson<T>(res: Response): Promise<T | null> {
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.toLowerCase().includes('application/json')) return null;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 export const StripeService = {
   async startProCheckout(params: {
     currency: CurrencyCode;
@@ -25,13 +35,16 @@ export const StripeService = {
         headers,
         body: JSON.stringify(params),
       });
-      const data = (await res.json().catch(() => ({}))) as CheckoutInitResponse;
+      const data = await parseJson<CheckoutInitResponse>(res);
+      if (res.status === 404 || data === null) {
+        return { mode: 'demo', message: 'Demo activation ready.' };
+      }
       if (!res.ok) {
         return { mode: 'stripe', error: data.error || 'Checkout request failed' };
       }
       return data;
     } catch {
-      return { mode: 'demo', message: 'Server unavailable; demo activation ready.' };
+      return { mode: 'demo', message: 'Demo activation ready.' };
     }
   },
 
@@ -45,8 +58,8 @@ export const StripeService = {
         headers,
       });
       if (!res.ok) return false;
-      const data = await res.json();
-      return Boolean(data.active);
+      const data = await parseJson<{ active?: boolean }>(res);
+      return Boolean(data?.active);
     } catch {
       return false;
     }
@@ -56,8 +69,8 @@ export const StripeService = {
     try {
       const res = await fetch('/api/health');
       if (!res.ok) return { stripeConfigured: false };
-      const data = await res.json();
-      return { stripeConfigured: Boolean(data.stripeConfigured) };
+      const data = await parseJson<{ stripeConfigured?: boolean }>(res);
+      return { stripeConfigured: Boolean(data?.stripeConfigured) };
     } catch {
       return { stripeConfigured: false };
     }

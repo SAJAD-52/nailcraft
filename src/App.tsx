@@ -113,7 +113,6 @@ export default function App() {
   const [usage, setUsage] = useState<FeatureUsageMap>(() => UsageTracker.loadLocal());
   const [session, setSession] = useState<UserSession | null>(null);
   const [isPro, setIsPro] = useState<boolean>(false);
-  const [stripeConfigured, setStripeConfigured] = useState<boolean>(false);
   const [checkoutBusy, setCheckoutBusy] = useState<boolean>(false);
   const [pendingCheckoutSession, setPendingCheckoutSession] = useState<{ url: string; sessionId: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -142,13 +141,9 @@ export default function App() {
     let mounted = true;
 
     async function init() {
-      const [currSession, serverHealth] = await Promise.all([
-        SupabaseService.getCurrentSession(),
-        StripeService.checkServerStatus(),
-      ]);
+      const currSession = await SupabaseService.getCurrentSession();
 
       if (!mounted) return;
-      setStripeConfigured(serverHealth.stripeConfigured);
 
       if (currSession) {
         setSession(currSession);
@@ -433,14 +428,6 @@ export default function App() {
     setCheckoutError(null);
     setUpgradeModalOpen(false);
     setTriggeredFeature(null);
-  };
-
-  const handleToggleDemoPro = async (next: boolean) => {
-    setIsPro(next);
-    await SupabaseService.setProStatus(session?.id, next);
-    if (session) {
-      setSession({ ...session, isPro: next });
-    }
   };
 
   const syncUserSessionData = async (nextSession: UserSession) => {
@@ -978,7 +965,6 @@ export default function App() {
         brandName={studio.brandName}
         session={session}
         isPro={isPro}
-        stripeConfigured={stripeConfigured}
         usage={usage}
         onClose={() => setAccountModalOpen(false)}
         onChangeBrandName={(brandName) => setStudio((s) => ({ ...s, brandName }))}
@@ -990,7 +976,6 @@ export default function App() {
           setUpgradeModalOpen(true);
         }}
         onResetTrials={handleResetTrials}
-        onToggleDemoPro={handleToggleDemoPro}
         t={t}
       />
     </div>
