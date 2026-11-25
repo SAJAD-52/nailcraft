@@ -535,9 +535,11 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
           message?: string;
         };
         if (!sbRes.ok || !sbData?.user?.id) {
-          return sendJson(res, sbRes.status >= 400 ? sbRes.status : 400, {
-            error: sbData?.msg || sbData?.error_description || sbData?.message || 'Registration failed.',
-          });
+          const rawErr = sbData?.msg || sbData?.error_description || sbData?.message || 'Registration failed.';
+          const error = /rate limit/i.test(rawErr)
+            ? 'Supabase email limit reached because "Confirm email" is still ON in your Supabase project. Turn OFF "Confirm email" in Supabase Dashboard (Authentication → Providers → Email → Save) or add SUPABASE_SERVICE_ROLE_KEY.'
+            : rawErr;
+          return sendJson(res, sbRes.status >= 400 ? sbRes.status : 400, { error });
         }
         if (!sbData.access_token) {
           return sendJson(res, 400, {

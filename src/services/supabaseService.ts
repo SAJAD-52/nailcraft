@@ -159,7 +159,15 @@ export const SupabaseService = {
         options: { data: { display_name: cleanName || cleanEmail.split('@')[0] } },
       });
       if (error || !data.user) {
-        return { session: null, error: error?.message || 'Registration failed.' };
+        const msg = error?.message || 'Registration failed.';
+        if (/rate limit/i.test(msg)) {
+          return {
+            session: null,
+            error:
+              'Supabase email limit reached because "Confirm email" is still ON in your Supabase project. Open Supabase Dashboard → Authentication → Providers → Email, turn OFF "Confirm email" and click Save (or add SUPABASE_SERVICE_ROLE_KEY to Vercel).',
+          };
+        }
+        return { session: null, error: msg };
       }
       if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
         return { session: null, error: 'An account with this email already exists. Please sign in.' };
