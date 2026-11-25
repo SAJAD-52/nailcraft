@@ -29,6 +29,16 @@ export function getAuthToken(): string | null {
   return memoryAuthToken;
 }
 
+export async function getActiveAccessToken(): Promise<string | null> {
+  if (memoryAuthToken) return memoryAuthToken;
+  const sb = await ensureSupabaseClient();
+  if (sb) {
+    const { data } = await sb.auth.getSession();
+    if (data.session?.access_token) return data.session.access_token;
+  }
+  return null;
+}
+
 export function getSupabaseClient(): SupabaseClient | null {
   if (!runtimeSupabaseUrl || !runtimeSupabaseAnonKey) return null;
   if (!client) {

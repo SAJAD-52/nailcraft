@@ -36,7 +36,7 @@ export const MoodboardPanel: React.FC<MoodboardPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.moodboards.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/2 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : `${remainingUses}/1 ${t.freeUsesLeft}`}
         </span>
       </div>
 
@@ -684,7 +684,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.tech_card.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/2 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : remainingUses > 0 ? `${remainingUses}/1 ${t.freeUsesLeft}` : t.proBadge}
         </span>
       </div>
 

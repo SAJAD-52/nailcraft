@@ -2,6 +2,18 @@ import crypto from 'crypto';
 import fs from 'fs';
 import type { IncomingMessage, ServerResponse } from 'http';
 import Stripe from 'stripe';
+import {
+  adminUpdateUserPro,
+  buildAdminOverview,
+  getAdminEmail,
+  isAdminEmail,
+  listAdminUsers,
+  loadSiteSettings,
+  saveSiteSettings,
+  sendMetaCapiPurchase,
+  toPublicSiteSettings,
+  validateSiteSettingsPatch,
+} from './_adminSupport.ts';
 
 interface VercelLikeRequest extends IncomingMessage {
   body?: unknown;
@@ -244,6 +256,11 @@ function putUser(record: ServerUserRecord) {
   usersByEmail.set(record.email, record);
   usersById.set(record.id, record);
   saveStore();
+}
+
+function getAllLocalUsers(): ServerUserRecord[] {
+  loadStore();
+  return Array.from(usersById.values());
 }
 
 function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
@@ -496,10 +513,16 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
 
   if (route === 'config') {
     const sbEnv = getSupabaseEnv();
+    const { settings } = await loadSiteSettings({
+      url: sbEnv.url,
+      serviceKey: sbEnv.serviceKey,
+    });
+    const publicSettings = toPublicSiteSettings(settings);
     return sendJson(res, 200, {
       supabaseUrl: sbEnv.url,
       supabaseAnonKey: sbEnv.anonKey,
       supabaseAdminConfigured: sbEnv.adminConfigured,
+      ...publicSettings,
     });
   }
 
@@ -833,12 +856,34 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
             quantity: 1,
           };
 
+      const rawLocale = typeof body.locale === 'string' ? body.locale.toLowerCase() : 'auto';
+      const stripeLocale: Stripe.Checkout.SessionCreateParams.Locale =
+        rawLocale === 'fr' || rawLocale === 'es' || rawLocale === 'de' || rawLocale === 'it' || rawLocale === 'en'
+          ? rawLocale
+          : 'auto';
+
+      const attr = body.attribution && typeof body.attribution === 'object'
+        ? (body.attribution as Record<string, unknown>)
+        : {};
+      const utmSource = typeof attr.utmSource === 'string' ? attr.utmSource.slice(0, 80) : '';
+      const utmCampaign = typeof attr.utmCampaign === 'string' ? attr.utmCampaign.slice(0, 80) : '';
+      const fbclid = typeof attr.fbclid === 'string' ? attr.fbclid.slice(0, 120) : '';
+
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
+        locale: stripeLocale,
         allow_promotion_codes: true,
+        billing_address_collection: 'auto',
         customer_email: validEmail,
         line_items: [lineItem],
-        metadata: { userId, plan: 'pro_monthly', currency: rawCurrency },
+        metadata: {
+          userId,
+          plan: 'pro_monthly',
+          currency: rawCurrency,
+          ...(utmSource ? { utmSource } : {}),
+          ...(utmCampaign ? { utmCampaign } : {}),
+          ...(fbclid ? { fbclid } : {}),
+        },
         success_url: `${baseUrl}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${baseUrl}/?checkout=canceled`,
       });
@@ -894,6 +939,23 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
           typeof session.customer === 'string' ? session.customer : undefined,
           sessionEmail || undefined
         );
+
+        const sbEnvConf = getSupabaseEnv();
+        const fwdFor = req.headers['x-forwarded-for'];
+        const clientIp = (Array.isArray(fwdFor) ? fwdFor[0] : fwdFor)?.split(',')[0]?.trim();
+        const uaRaw = req.headers['user-agent'];
+        const userAgent = Array.isArray(uaRaw) ? uaRaw[0] : uaRaw;
+        await sendMetaCapiPurchase({
+          sbEnv: { url: sbEnvConf.url, serviceKey: sbEnvConf.serviceKey },
+          eventId: session.id,
+          email: sessionEmail || undefined,
+          currency: (session.currency || 'usd').toUpperCase(),
+          value: (session.amount_total || 499) / 100,
+          clientIp,
+          userAgent,
+          fbclid: session.metadata?.fbclid || undefined,
+          eventSourceUrl: getSafeBaseUrl(req),
+        });
 
         res.setHeader('Set-Cookie', cookiesToSet);
       }
@@ -983,12 +1045,121 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
               typeof session.customer === 'string' ? session.customer : undefined
             );
           }
+          const sbEnvConf = getSupabaseEnv();
+          await sendMetaCapiPurchase({
+            sbEnv: { url: sbEnvConf.url, serviceKey: sbEnvConf.serviceKey },
+            eventId: session.id,
+            email: session.customer_details?.email || session.customer_email || undefined,
+            currency: (session.currency || 'usd').toUpperCase(),
+            value: (session.amount_total || 499) / 100,
+            fbclid: session.metadata?.fbclid || undefined,
+          });
         }
       }
       return sendJson(res, 200, { received: true, type: event.type });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Webhook verification failed';
       return sendJson(res, 400, { error: message });
+    }
+  }
+
+  if (route.startsWith('admin/')) {
+    const authRaw = req.headers.authorization;
+    const authHeader = Array.isArray(authRaw) ? authRaw[0] : authRaw;
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+    let actor: { id: string; email: string } | null = null;
+    if (bearerToken) {
+      const sbUser = await verifySupabaseAccessToken(bearerToken);
+      if (sbUser) {
+        actor = sbUser;
+      } else {
+        const claims = verifySessionToken(bearerToken);
+        if (claims) actor = { id: claims.sub, email: claims.email };
+      }
+    }
+    if (!actor) {
+      const serverUser = getAuthenticatedUser(req);
+      if (serverUser) actor = { id: serverUser.id, email: serverUser.email };
+    }
+
+    if (!actor) return sendJson(res, 401, { error: 'Authentication required.' });
+    if (!isAdminEmail(actor.email)) {
+      return sendJson(res, 403, { error: `Admin access restricted to ${getAdminEmail()}.` });
+    }
+
+    const sbEnv = getSupabaseEnv();
+
+    if (route === 'admin/overview') {
+      if (method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' });
+      const overview = await buildAdminOverview({
+        stripe: getStripeClient(),
+        sbEnv: {
+          url: sbEnv.url,
+          serviceKey: sbEnv.serviceKey,
+          configured: sbEnv.configured,
+          adminConfigured: sbEnv.adminConfigured,
+        },
+        localUsers: getAllLocalUsers(),
+      });
+      return sendJson(res, 200, overview);
+    }
+
+    if (route === 'admin/users') {
+      if (method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' });
+      const users = await listAdminUsers({
+        sbEnv: { url: sbEnv.url, serviceKey: sbEnv.serviceKey },
+        localUsers: getAllLocalUsers(),
+      });
+      return sendJson(res, 200, { users });
+    }
+
+    if (route === 'admin/users/pro') {
+      if (method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' });
+      if (!isSameOriginOrAjax(req)) return sendJson(res, 403, { error: 'Forbidden' });
+      const body = await readJsonBody(req);
+      const userId = typeof body.userId === 'string' ? body.userId.trim() : undefined;
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : undefined;
+      const isPro = Boolean(body.isPro);
+      if (!userId && !email) {
+        return sendJson(res, 400, { error: 'Missing target user ID or email.' });
+      }
+      const ok = await adminUpdateUserPro({
+        sbEnv: { url: sbEnv.url, serviceKey: sbEnv.serviceKey },
+        userId,
+        email,
+        isPro,
+        onUpdateLocal: (uid, em, nextPro) => {
+          const target = (uid ? getUserById(uid) : undefined) || (em ? getUserByEmail(em) : undefined);
+          if (target) {
+            target.isPro = nextPro;
+            putUser(target);
+          }
+        },
+      });
+      return sendJson(res, 200, { ok, isPro });
+    }
+
+    if (route === 'admin/settings') {
+      if (method !== 'PUT') return sendJson(res, 405, { error: 'Method not allowed' });
+      if (!isSameOriginOrAjax(req)) return sendJson(res, 403, { error: 'Forbidden' });
+      const body = await readJsonBody(req);
+      const sbAdminEnv = { url: sbEnv.url, serviceKey: sbEnv.serviceKey };
+      const { settings: current } = await loadSiteSettings(sbAdminEnv);
+      const validated = validateSiteSettingsPatch(current, body);
+      if (validated.ok === false) {
+        return sendJson(res, 400, { error: validated.error });
+      }
+      const { supabaseSaved } = await saveSiteSettings(validated.next, sbAdminEnv);
+      return sendJson(res, 200, {
+        ok: true,
+        supabaseSaved,
+        settings: {
+          ...toPublicSiteSettings(validated.next),
+          hasMetaCapiToken: Boolean(validated.next.metaCapiToken),
+          updatedAt: validated.next.updatedAt,
+        },
+      });
     }
   }
 

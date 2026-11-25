@@ -1,4 +1,4 @@
-export type LanguageCode = 'en' | 'fr' | 'es' | 'ar';
+export type LanguageCode = 'en' | 'fr' | 'es' | 'de' | 'it' | 'ar';
 export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'MAD' | 'SAR';
 
 export type NailShape = 'almond' | 'coffin' | 'square' | 'oval' | 'stiletto' | 'squoval';

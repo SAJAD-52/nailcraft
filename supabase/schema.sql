@@ -185,3 +185,25 @@ grant all on table
   public.nail_events,
   public.user_canvas_photos
 to service_role;
+
+-- 8. Global Site & Tracking Settings (Server/Admin-managed via service_role only)
+create table if not exists public.site_settings (
+  id text primary key default 'global',
+  meta_pixel_id text default '',
+  meta_capi_token text default '',
+  ga4_id text default '',
+  gtm_id text default '',
+  tiktok_pixel_id text default '',
+  pinterest_tag_id text default '',
+  promo_banner_enabled boolean default false,
+  promo_banner_text text default '',
+  free_trial_limit integer default 1 check (free_trial_limit >= 0 and free_trial_limit <= 5),
+  default_brand_name text default 'NailCraft Studio',
+  updated_at timestamptz default now()
+);
+
+alter table public.site_settings enable row level security;
+
+revoke all on table public.site_settings from anon, authenticated;
+grant all on table public.site_settings to service_role;
+

@@ -12,11 +12,13 @@ import {
   Palette,
   Receipt,
   Ruler,
+  ShieldCheck,
   Sparkles,
   User,
   Wand2,
 } from 'lucide-react';
 import { AccountModal } from './components/AccountModal';
+import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { CustomPhotoModal } from './components/CustomPhotoModal';
 import { NailCanvas } from './components/NailCanvas';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -29,9 +31,11 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { UpgradeModal } from './components/UpgradeModal';
 import { DEFAULT_NAIL } from './data/catalog';
 import { LANGUAGE_META, TRANSLATIONS } from './i18n/translations';
+import { ADMIN_EMAIL, isAdminAccount, PublicSiteSettings } from './services/adminService';
+import { Analytics } from './services/analytics';
 import { StripeService } from './services/stripeService';
 import { DEFAULT_PRESSON_PROFILE, SupabaseService } from './services/supabaseService';
-import { FeatureUsageMap, UsageTracker } from './services/usageTracker';
+import { FeatureUsageMap, getFeatureLimit, UsageTracker } from './services/usageTracker';
 import {
   BrandShade,
   CurrencyCode,
@@ -124,6 +128,11 @@ export default function App() {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState<boolean>(false);
   const [triggeredFeature, setTriggeredFeature] = useState<ProFeatureKey | null>(null);
   const [accountModalOpen, setAccountModalOpen] = useState<boolean>(false);
+  const [adminModalOpen, setAdminModalOpen] = useState<boolean>(false);
+  const [promoBanner, setPromoBanner] = useState<{ enabled: boolean; text: string }>({
+    enabled: false,
+    text: '',
+  });
 
   const [savedDesigns, setSavedDesigns] = useState<SavedDesign[]>([]);
   const [events, setEvents] = useState<NailEventItem[]>([]);
@@ -134,6 +143,7 @@ export default function App() {
   const [techCardSourceId, setTechCardSourceId] = useState<string>('live');
 
   const sheetDragStartY = useRef<number | null>(null);
+  const isAdminUser = isAdminAccount(session?.email);
 
   const t = TRANSLATIONS[language];
   const dir = LANGUAGE_META[language].dir;
@@ -149,15 +159,38 @@ export default function App() {
     let mounted = true;
 
     async function init() {
-      const { session: currSession, paidPro } = await SupabaseService.restoreSession();
+      const [publicConfig, restored] = await Promise.all([
+        Analytics.init(),
+        SupabaseService.restoreSession(),
+      ]);
+      const { session: currSession, paidPro } = restored;
 
       if (!mounted) return;
+
+      if (publicConfig) {
+        if (publicConfig.promoBannerEnabled && publicConfig.promoBannerText) {
+          setPromoBanner({ enabled: true, text: publicConfig.promoBannerText });
+        }
+        if (publicConfig.defaultBrandName && publicConfig.defaultBrandName !== 'NailCraft Studio') {
+          setStudio((s) => (s.brandName === 'NailCraft Studio' ? { ...s, brandName: publicConfig.defaultBrandName! } : s));
+        }
+      }
 
       if (currSession) {
         setSession(currSession);
         setIsPro(currSession.isPro || paidPro);
       } else if (paidPro) {
         setIsPro(true);
+      }
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const wantsAdmin = urlParams.get('admin') === '1' || window.location.hash === '#admin';
+      if (wantsAdmin) {
+        if (isAdminAccount(currSession?.email)) {
+          setAdminModalOpen(true);
+        } else if (!currSession) {
+          setAccountModalOpen(true);
+        }
       }
 
       const params = new URLSearchParams(window.location.search);
@@ -167,6 +200,7 @@ export default function App() {
           const verified = await StripeService.verifyCheckoutSession(sid);
           if (verified.active && mounted) {
             setIsPro(true);
+            Analytics.trackPurchase(currency, sid);
             await SupabaseService.syncVerifiedProStatus(
               currSession?.id,
               true,
@@ -222,6 +256,7 @@ export default function App() {
 
   // Helper to update either selected finger or all fingers
   const updateHandNails = useCallback((patch: Partial<NailDesign>) => {
+    Analytics.trackCustomize();
     setStudio((prev) => {
       const nextNails = { ...prev.nails };
       if (prev.selectedFinger === 'all') {
@@ -236,11 +271,12 @@ export default function App() {
     });
   }, []);
 
-  // Gatekeeper for Pro feature usage (2 free uses per Pro feature)
+  // Gatekeeper for Pro feature usage
   const consumeProFeature = useCallback(
     (feature: ProFeatureKey): boolean => {
       const res = UsageTracker.consumeUse(usage, feature, isPro);
       if (!res.allowed) {
+        Analytics.trackPaywallView(feature);
         setTriggeredFeature(feature);
         setUpgradeModalOpen(true);
         return false;
@@ -252,13 +288,14 @@ export default function App() {
     [usage, isPro, session?.id]
   );
 
-  // When selecting a Pro tool tab, if 0 uses left, prompt Upgrade Modal cleanly
+  // When selecting a Pro tool tab, allow Tech Card live preview (export gated), prompt Upgrade Modal for exhausted previews
   const handleSelectTool = (toolId: StudioToolId, expandMobile = true) => {
     triggerTactile(6);
     const meta = TOOL_ITEMS.find((item) => item.id === toolId);
-    if (meta?.isPro && !isPro) {
+    if (meta?.isPro && !isPro && toolId !== 'tech_card') {
       const remaining = UsageTracker.getRemainingUses(usage, toolId as ProFeatureKey, isPro);
       if (remaining <= 0) {
+        Analytics.trackPaywallView(toolId);
         setTriggeredFeature(toolId as ProFeatureKey);
         setUpgradeModalOpen(true);
         return;
@@ -404,11 +441,14 @@ export default function App() {
     setCheckoutBusy(true);
     setCheckoutError(null);
     setPendingCheckoutSession(null);
+    Analytics.trackInitiateCheckout(currency);
 
     const res = await StripeService.startProCheckout({
       currency,
+      locale: language,
       email: session?.email,
       userId: session?.id,
+      attribution: Analytics.getAttribution(),
     });
     setCheckoutBusy(false);
 
@@ -438,6 +478,7 @@ export default function App() {
       if (verified.active) {
         triggerTactile(16);
         setIsPro(true);
+        Analytics.trackPurchase(currency, sessionId);
         await SupabaseService.syncVerifiedProStatus(
           session?.id,
           true,
@@ -454,7 +495,7 @@ export default function App() {
       }
       return false;
     },
-    [session]
+    [session, currency]
   );
 
   const syncUserSessionData = async (nextSession: UserSession) => {
@@ -476,6 +517,7 @@ export default function App() {
     const res = await SupabaseService.register(displayName, email, password);
     if (res.error) return { error: res.error };
     if (res.session) {
+      Analytics.trackCompleteRegistration();
       await syncUserSessionData(res.session);
     }
     return {};
@@ -486,6 +528,13 @@ export default function App() {
     if (res.error) return { error: res.error };
     if (res.session) {
       await syncUserSessionData(res.session);
+      const wantsAdmin =
+        new URLSearchParams(window.location.search).get('admin') === '1' ||
+        window.location.hash === '#admin';
+      if (wantsAdmin && isAdminAccount(res.session.email)) {
+        setAccountModalOpen(false);
+        setAdminModalOpen(true);
+      }
     }
     return {};
   };
@@ -494,11 +543,18 @@ export default function App() {
     await SupabaseService.signOut();
     setSession(null);
     setIsPro(false);
+    setAdminModalOpen(false);
   };
 
-  const handleResetTrials = () => {
-    const reset = UsageTracker.resetTrials();
-    setUsage(reset);
+  const handleAdminSettingsApplied = (next: PublicSiteSettings) => {
+    Analytics.applyPublicConfig(next);
+    setPromoBanner({
+      enabled: Boolean(next.promoBannerEnabled && next.promoBannerText),
+      text: next.promoBannerText || '',
+    });
+    if (next.defaultBrandName) {
+      setStudio((s) => ({ ...s, brandName: next.defaultBrandName }));
+    }
   };
 
   const renderActivePanel = () => {
@@ -737,8 +793,18 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Single Primary Action */}
+          {/* Zone 3: Admin (only for admin account) + Single Primary Action */}
           <div className="flex items-center gap-2 shrink-0">
+            {isAdminUser && (
+              <button
+                type="button"
+                onClick={() => setAdminModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E2E0] bg-white px-3.5 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D]" />
+                <span className="hidden sm:inline">Admin</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -760,6 +826,19 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {promoBanner.enabled && promoBanner.text && !isPro && (
+          <button
+            type="button"
+            onClick={() => {
+              setTriggeredFeature(null);
+              setUpgradeModalOpen(true);
+            }}
+            className="w-full bg-[#1E1818] text-[#FAF8F7] px-4 py-1.5 text-center text-[11px] font-medium hover:bg-[#2B2323] transition-colors"
+          >
+            {promoBanner.text} · <span className="text-[#E3C58E] font-semibold">{priceFormatted}</span>
+          </button>
+        )}
       </header>
 
       {/* Main Studio Workspace */}
@@ -784,7 +863,7 @@ export default function App() {
                 onChange={(e) => setLanguage(e.target.value as LanguageCode)}
                 className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
               >
-                {(['en', 'fr', 'es', 'ar'] as LanguageCode[]).map((code) => (
+                {(['en', 'fr', 'es', 'de', 'it', 'ar'] as LanguageCode[]).map((code) => (
                   <option key={code} value={code}>
                     {LANGUAGE_META[code].nativeLabel} · {LANGUAGE_META[code].label}
                   </option>
@@ -850,7 +929,11 @@ export default function App() {
                       isActive ? 'text-white/85' : 'text-[#6B5E5B]'
                     }`}
                   >
-                    {!item.isPro ? '∞' : isPro ? t.proBadge : `${remaining}/2`}
+                    {!item.isPro
+                      ? '∞'
+                      : isPro || getFeatureLimit(item.id as ProFeatureKey) === 0
+                        ? t.proBadge
+                        : `${remaining}/${getFeatureLimit(item.id as ProFeatureKey)}`}
                   </span>
                 </button>
               );
@@ -915,7 +998,9 @@ export default function App() {
                 <span className="text-xs font-mono-num font-medium text-[#8C3B4D]">
                   {isPro
                     ? t.proActive
-                    : `${UsageTracker.getRemainingUses(usage, activeTool as ProFeatureKey, isPro)}/2`}
+                    : getFeatureLimit(activeTool as ProFeatureKey) === 0
+                      ? t.proBadge
+                      : `${UsageTracker.getRemainingUses(usage, activeTool as ProFeatureKey, isPro)}/${getFeatureLimit(activeTool as ProFeatureKey)}`}
                 </span>
               )}
             </div>
@@ -960,7 +1045,9 @@ export default function App() {
               {TOOL_ITEMS.find((i) => i.id === activeTool)?.isPro
                 ? isPro
                   ? t.proBadge
-                  : `${UsageTracker.getRemainingUses(usage, activeTool as ProFeatureKey, isPro)}/2`
+                  : getFeatureLimit(activeTool as ProFeatureKey) === 0
+                    ? t.proBadge
+                    : `${UsageTracker.getRemainingUses(usage, activeTool as ProFeatureKey, isPro)}/${getFeatureLimit(activeTool as ProFeatureKey)}`
                 : t.freePlan}
             </span>
           </div>
@@ -980,6 +1067,7 @@ export default function App() {
               const remaining = item.isPro
                 ? UsageTracker.getRemainingUses(usage, item.id as ProFeatureKey, isPro)
                 : Infinity;
+              const limit = item.isPro ? getFeatureLimit(item.id as ProFeatureKey) : Infinity;
 
               return (
                 <button
@@ -996,7 +1084,7 @@ export default function App() {
                     <Icon className="w-3.5 h-3.5" />
                     {item.isPro && !isPro && (
                       <span className={`font-mono-num text-[10px] ${isActive ? 'text-white/90' : 'text-[#8C3B4D]'}`}>
-                        {remaining}/2
+                        {limit === 0 ? t.proBadge : `${remaining}/${limit}`}
                       </span>
                     )}
                   </div>
@@ -1010,7 +1098,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Single $6/mo Pro Upgrade Modal */}
+      {/* Single $4.99/mo Pro Upgrade Modal */}
       <UpgradeModal
         isOpen={upgradeModalOpen}
         triggeredFeature={triggeredFeature}
@@ -1045,9 +1133,19 @@ export default function App() {
           setTriggeredFeature(null);
           setUpgradeModalOpen(true);
         }}
-        onResetTrials={handleResetTrials}
+        onOpenAdmin={() => setAdminModalOpen(true)}
         t={t}
       />
+
+      {isAdminUser && (
+        <AdminDashboardModal
+          isOpen={adminModalOpen}
+          language={language}
+          adminEmail={session?.email || ADMIN_EMAIL}
+          onClose={() => setAdminModalOpen(false)}
+          onSettingsApplied={handleAdminSettingsApplied}
+        />
+      )}
 
       {/* Client Bare-Nail Hand & Foot Photo Template Modal */}
       <CustomPhotoModal

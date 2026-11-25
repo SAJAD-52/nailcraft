@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Crown, ExternalLink, RefreshCw, X } from 'lucide-react';
+import { Check, Crown, ExternalLink, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { TranslationDict } from '../i18n/translations';
 import { CurrencyCode, ProFeatureKey } from '../types/studio';
 import { CURRENCIES } from '../utils/currency';
@@ -72,10 +72,10 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="upgrade-modal-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
     >
       <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto studio-scroll rounded-t-3xl sm:rounded-3xl bg-white border border-[#E8E2E0] shadow-2xl">
-        <div className="p-6 sm:p-8 space-y-5">
+        <div className="p-6 sm:p-8 space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8C3B4D]">
@@ -84,7 +84,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
               </div>
               <h2
                 id="upgrade-modal-title"
-                className="mt-1.5 font-display text-3xl font-semibold text-[#1E1818] leading-tight"
+                className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-[#1E1818] leading-tight"
                 style={{ textWrap: 'balance' }}
               >
                 {t.upgradeModal.title}
@@ -101,14 +101,33 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
           </div>
 
           {triggeredFeature && (
-            <div className="rounded-xl bg-[#8C3B4D]/6 border border-[#8C3B4D]/20 px-3.5 py-2.5 text-xs text-[#8C3B4D] font-medium">
-              {t.tools[triggeredFeature].title} — {t.upgradeModal.limitReachedNotice}
+            <div className="rounded-xl bg-[#8C3B4D]/8 border border-[#8C3B4D]/25 px-3.5 py-2.5 text-xs text-[#8C3B4D] font-medium">
+              {t.tools[triggeredFeature].title} —{' '}
+              {triggeredFeature === 'tech_card'
+                ? t.upgradeModal.proOnlyExportHint
+                : t.upgradeModal.limitReachedNotice}
             </div>
           )}
 
-          <p className="text-sm text-[#6B5E5B] leading-relaxed">{t.upgradeModal.subtitle}</p>
+          {/* Value Anchor vs Salon Cost */}
+          <div className="rounded-xl border border-[#C5A267]/35 bg-[#FDFBF7] px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#1E1818]">
+            <Sparkles className="w-4 h-4 text-[#C5A267] shrink-0 mt-0.5" />
+            <span className="font-medium leading-relaxed">{t.upgradeModal.valueAnchor}</span>
+          </div>
 
-          {/* Single $6/mo Plan Box */}
+          {/* Mini Free vs Pro Comparison */}
+          <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="rounded-xl border border-[#E8E2E0] bg-white p-3">
+              <div className="text-[11px] font-semibold text-[#6B5E5B]">{t.upgradeModal.comparisonFreeLabel}</div>
+              <div className="mt-0.5 font-medium text-[#1E1818]">{t.upgradeModal.comparisonFreeValue}</div>
+            </div>
+            <div className="rounded-xl border border-[#8C3B4D]/40 bg-[#8C3B4D]/5 p-3">
+              <div className="text-[11px] font-semibold text-[#8C3B4D]">{t.upgradeModal.comparisonProLabel}</div>
+              <div className="mt-0.5 font-semibold text-[#1E1818]">{t.upgradeModal.comparisonProValue}</div>
+            </div>
+          </div>
+
+          {/* Single Monthly Plan Box */}
           <div className="rounded-2xl border border-[#8C3B4D]/35 bg-[#FAF8F7] p-5">
             <div className="flex items-baseline justify-between gap-3 pb-4 border-b border-[#E8E2E0]">
               <span className="text-sm font-semibold text-[#1E1818]">{t.upgradeModal.planName}</span>
@@ -163,17 +182,21 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
               )}
             </div>
           ) : (
-            <div className="pt-1">
+            <div className="pt-1 space-y-2">
               <button
                 type="button"
                 disabled={isLoading}
                 onClick={onStartCheckout}
-                className="w-full rounded-xl bg-[#8C3B4D] py-3.5 text-sm font-semibold text-white hover:bg-[#732F3E] transition-colors disabled:opacity-60 min-h-[48px]"
+                className="w-full rounded-xl bg-gradient-to-b from-[#964255] to-[#7B3041] py-3.5 text-sm font-semibold text-white shadow-[0_6px_18px_rgba(140,59,77,0.28)] hover:brightness-105 transition-all disabled:opacity-60 min-h-[50px]"
               >
                 {isLoading
                   ? t.upgradeModal.preparingCheckout
-                  : `${t.upgradeModal.checkoutCta} (${priceDisplay}${t.upgradeModal.perMonth})`}
+                  : `${t.upgradeModal.checkoutCta} · ${priceDisplay}${t.upgradeModal.perMonth}`}
               </button>
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#6B5E5B]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D] shrink-0" />
+                <span>{t.upgradeModal.paymentMethodsNote}</span>
+              </div>
             </div>
           )}
 

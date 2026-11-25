@@ -88,7 +88,7 @@ export const EstimatorPanel: React.FC<EstimatorPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.price_estimator.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/2 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : `${remainingUses}/1 ${t.freeUsesLeft}`}
         </span>
       </div>
 
@@ -262,7 +262,7 @@ export const WardrobeCountdownPanel: React.FC<WardrobeCountdownPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.wardrobe_countdown.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/2 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : `${remainingUses}/1 ${t.freeUsesLeft}`}
         </span>
       </div>
 

@@ -36,7 +36,7 @@ export const FinishMixerPanel: React.FC<FinishMixerPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.finish_mixer.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/2 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : `${remainingUses}/1 ${t.freeUsesLeft}`}
         </span>
       </div>
 
@@ -303,7 +303,7 @@ export const BrandShadesPanel: React.FC<BrandShadesPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.brand_shades.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/2 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : `${remainingUses}/1 ${t.freeUsesLeft}`}
         </span>
       </div>
 

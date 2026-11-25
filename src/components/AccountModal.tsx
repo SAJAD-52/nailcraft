@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Crown, RotateCcw, X } from 'lucide-react';
+import { Crown, ShieldCheck, X } from 'lucide-react';
 import { TranslationDict } from '../i18n/translations';
-import { FeatureUsageMap, FREE_USES_PER_PRO_FEATURE, PRO_FEATURE_KEYS, UsageTracker } from '../services/usageTracker';
+import { isAdminAccount } from '../services/adminService';
+import { FeatureUsageMap, getFeatureLimit, PRO_FEATURE_KEYS, UsageTracker } from '../services/usageTracker';
 import { UserSession } from '../types/studio';
 
 interface AccountModalProps {
@@ -16,7 +17,7 @@ interface AccountModalProps {
   onSignIn: (email: string, password: string) => Promise<{ error?: string }>;
   onSignOut: () => Promise<void>;
   onOpenUpgrade: () => void;
-  onResetTrials: () => void;
+  onOpenAdmin?: () => void;
   t: TranslationDict;
 }
 
@@ -32,7 +33,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onSignIn,
   onSignOut,
   onOpenUpgrade,
-  onResetTrials,
+  onOpenAdmin,
   t,
 }) => {
   const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
@@ -138,6 +139,20 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <span>{t.accountModal.upgradeNowBtn}</span>
                 </button>
               )}
+
+              {onOpenAdmin && isAdminAccount(session.email) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAdmin();
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1E1818] py-2.5 text-xs font-semibold text-[#E3C58E] hover:bg-[#2F2626] transition-colors min-h-[42px]"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Admin Dashboard</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -212,28 +227,34 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           )}
         </div>
 
-        {/* Pro Feature Trial Status + Reset */}
+        {/* Pro Feature Allowance */}
         <div className="space-y-3 pt-2 border-t border-[#E8E2E0]">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-[#1E1818]">{t.accountModal.trialStatusTitle}</h3>
-            <button
-              type="button"
-              onClick={onResetTrials}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#6B5E5B] hover:text-[#1E1818]"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>{t.accountModal.resetTrialsBtn}</span>
-            </button>
+            {!isPro && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenUpgrade();
+                }}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C3B4D] hover:underline"
+              >
+                <Crown className="w-3 h-3" />
+                <span>{t.accountModal.upgradeNowBtn}</span>
+              </button>
+            )}
           </div>
 
           <div className="divide-y divide-[#E8E2E0] border border-[#E8E2E0] rounded-xl">
             {PRO_FEATURE_KEYS.map((key) => {
+              const limit = getFeatureLimit(key);
               const left = UsageTracker.getRemainingUses(usage, key, isPro);
               return (
                 <div key={key} className="flex items-center justify-between px-3 py-2 text-xs">
                   <span className="text-[#1E1818] truncate">{t.tools[key].title}</span>
                   <span className="font-mono-num text-[#6B5E5B] shrink-0">
-                    {isPro ? t.unlimited : `${left}/${FREE_USES_PER_PRO_FEATURE}`}
+                    {isPro ? t.unlimited : limit === 0 ? t.proBadge : `${left}/${limit}`}
                   </span>
                 </div>
               );

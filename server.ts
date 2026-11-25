@@ -6,6 +6,18 @@ import http from 'http';
 import path from 'path';
 import Stripe from 'stripe';
 import { fileURLToPath } from 'url';
+import {
+  adminUpdateUserPro,
+  buildAdminOverview,
+  getAdminEmail,
+  isAdminEmail,
+  listAdminUsers,
+  loadSiteSettings,
+  saveSiteSettings,
+  sendMetaCapiPurchase,
+  toPublicSiteSettings,
+  validateSiteSettingsPatch,
+} from './api/_adminSupport.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -457,6 +469,15 @@ async function startServer() {
               typeof session.customer === 'string' ? session.customer : undefined
             );
           }
+          const sbConf = getPublicSupabaseConfig();
+          void sendMetaCapiPurchase({
+            sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+            eventId: session.id,
+            email: session.customer_details?.email || session.customer_email || undefined,
+            currency: (session.currency || 'usd').toUpperCase(),
+            value: (session.amount_total || 499) / 100,
+            fbclid: session.metadata?.fbclid || undefined,
+          });
         }
       }
       return res.status(200).json({ received: true, type: event.type });
@@ -483,12 +504,18 @@ async function startServer() {
     });
   });
 
-  app.get('/api/config', (_req, res) => {
+  app.get('/api/config', async (_req, res) => {
     const sbConfig = getPublicSupabaseConfig();
+    const { settings } = await loadSiteSettings({
+      url: sbConfig.supabaseUrl,
+      serviceKey: sbConfig.serviceKey,
+    });
+    const publicSettings = toPublicSiteSettings(settings);
     res.json({
       supabaseUrl: sbConfig.supabaseUrl,
       supabaseAnonKey: sbConfig.supabaseAnonKey,
       supabaseAdminConfigured: sbConfig.adminConfigured,
+      ...publicSettings,
     });
   });
 
@@ -704,12 +731,32 @@ async function startServer() {
             quantity: 1,
           };
 
+      const rawLocale = typeof req.body?.locale === 'string' ? req.body.locale.toLowerCase() : 'auto';
+      const stripeLocale: Stripe.Checkout.SessionCreateParams.Locale =
+        rawLocale === 'fr' || rawLocale === 'es' || rawLocale === 'de' || rawLocale === 'it' || rawLocale === 'en'
+          ? rawLocale
+          : 'auto';
+
+      const attr = req.body?.attribution && typeof req.body.attribution === 'object' ? req.body.attribution : {};
+      const utmSource = typeof attr.utmSource === 'string' ? attr.utmSource.slice(0, 80) : '';
+      const utmCampaign = typeof attr.utmCampaign === 'string' ? attr.utmCampaign.slice(0, 80) : '';
+      const fbclid = typeof attr.fbclid === 'string' ? attr.fbclid.slice(0, 120) : '';
+
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
+        locale: stripeLocale,
         allow_promotion_codes: true,
+        billing_address_collection: 'auto',
         customer_email: validEmail,
         line_items: [lineItem],
-        metadata: { userId, plan: 'pro_monthly', currency: rawCurrency },
+        metadata: {
+          userId,
+          plan: 'pro_monthly',
+          currency: rawCurrency,
+          ...(utmSource ? { utmSource } : {}),
+          ...(utmCampaign ? { utmCampaign } : {}),
+          ...(fbclid ? { fbclid } : {}),
+        },
         success_url: `${baseUrl}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${baseUrl}/?checkout=canceled`,
       });
@@ -768,6 +815,19 @@ async function startServer() {
           sessionEmail || undefined
         );
 
+        const sbConf = getPublicSupabaseConfig();
+        void sendMetaCapiPurchase({
+          sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+          eventId: session.id,
+          email: sessionEmail || undefined,
+          currency: (session.currency || 'usd').toUpperCase(),
+          value: (session.amount_total || 499) / 100,
+          clientIp: req.ip,
+          userAgent: req.get('user-agent') || undefined,
+          fbclid: session.metadata?.fbclid || undefined,
+          eventSourceUrl: getSafeBaseUrl(req),
+        });
+
         res.setHeader('Set-Cookie', cookiesToSet);
       }
 
@@ -825,6 +885,124 @@ async function startServer() {
     );
 
     return res.json({ isPro: true, customerId: stripeMatch.customerId });
+  });
+
+  async function requireAdminActor(req: express.Request): Promise<{ id: string; email: string } | null> {
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+    if (bearerToken) {
+      const sbUser = await verifySupabaseAccessToken(bearerToken);
+      if (sbUser) return sbUser;
+      const claims = verifySessionToken(bearerToken);
+      if (claims) return { id: claims.sub, email: claims.email };
+    }
+
+    const serverUser = getAuthenticatedUser(req);
+    if (serverUser) return { id: serverUser.id, email: serverUser.email };
+    return null;
+  }
+
+  app.get('/api/admin/overview', async (req, res) => {
+    const actor = await requireAdminActor(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!isAdminEmail(actor.email)) {
+      return res.status(403).json({ error: `Admin access restricted to ${getAdminEmail()}.` });
+    }
+
+    const sbConfig = getPublicSupabaseConfig();
+    const overview = await buildAdminOverview({
+      stripe,
+      sbEnv: {
+        url: sbConfig.supabaseUrl,
+        serviceKey: sbConfig.serviceKey,
+        configured: sbConfig.configured,
+        adminConfigured: sbConfig.adminConfigured,
+      },
+      localUsers: Array.from(usersById.values()),
+    });
+    return res.json(overview);
+  });
+
+  app.get('/api/admin/users', async (req, res) => {
+    const actor = await requireAdminActor(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!isAdminEmail(actor.email)) {
+      return res.status(403).json({ error: `Admin access restricted to ${getAdminEmail()}.` });
+    }
+
+    const sbConfig = getPublicSupabaseConfig();
+    const users = await listAdminUsers({
+      sbEnv: { url: sbConfig.supabaseUrl, serviceKey: sbConfig.serviceKey },
+      localUsers: Array.from(usersById.values()),
+    });
+    return res.json({ users });
+  });
+
+  app.post('/api/admin/users/pro', async (req, res) => {
+    if (!isSameOriginOrAjax(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const actor = await requireAdminActor(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!isAdminEmail(actor.email)) {
+      return res.status(403).json({ error: `Admin access restricted to ${getAdminEmail()}.` });
+    }
+
+    const userId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : undefined;
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : undefined;
+    const isPro = Boolean(req.body?.isPro);
+    if (!userId && !email) {
+      return res.status(400).json({ error: 'Missing target user ID or email.' });
+    }
+
+    const sbConfig = getPublicSupabaseConfig();
+    const ok = await adminUpdateUserPro({
+      sbEnv: { url: sbConfig.supabaseUrl, serviceKey: sbConfig.serviceKey },
+      userId,
+      email,
+      isPro,
+      onUpdateLocal: (uid, em, nextPro) => {
+        const target = (uid ? usersById.get(uid) : undefined) || (em ? usersByEmail.get(em) : undefined);
+        if (target) {
+          target.isPro = nextPro;
+          usersById.set(target.id, target);
+          usersByEmail.set(target.email, target);
+          saveUserStore();
+        }
+      },
+    });
+    return res.json({ ok, isPro });
+  });
+
+  app.put('/api/admin/settings', async (req, res) => {
+    if (!isSameOriginOrAjax(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const actor = await requireAdminActor(req);
+    if (!actor) return res.status(401).json({ error: 'Authentication required.' });
+    if (!isAdminEmail(actor.email)) {
+      return res.status(403).json({ error: `Admin access restricted to ${getAdminEmail()}.` });
+    }
+
+    const sbConfig = getPublicSupabaseConfig();
+    const sbEnv = { url: sbConfig.supabaseUrl, serviceKey: sbConfig.serviceKey };
+    const { settings: current } = await loadSiteSettings(sbEnv);
+    const validated = validateSiteSettingsPatch(current, (req.body || {}) as Record<string, unknown>);
+    if (validated.ok === false) {
+      return res.status(400).json({ error: validated.error });
+    }
+
+    const { supabaseSaved } = await saveSiteSettings(validated.next, sbEnv);
+    return res.json({
+      ok: true,
+      supabaseSaved,
+      settings: {
+        ...toPublicSiteSettings(validated.next),
+        hasMetaCapiToken: Boolean(validated.next.metaCapiToken),
+        updatedAt: validated.next.updatedAt,
+      },
+    });
   });
 
   const httpServer = http.createServer(app);

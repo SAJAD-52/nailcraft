@@ -1,4 +1,5 @@
-import { CurrencyCode } from '../types/studio';
+import { AdAttribution } from './analytics';
+import { CurrencyCode, LanguageCode } from '../types/studio';
 import { getAuthToken } from './supabaseService';
 
 export interface CheckoutInitResponse {
@@ -21,8 +22,10 @@ async function parseJson<T>(res: Response): Promise<T | null> {
 export const StripeService = {
   async startProCheckout(params: {
     currency: CurrencyCode;
+    locale?: LanguageCode;
     email?: string;
     userId?: string;
+    attribution?: AdAttribution;
   }): Promise<CheckoutInitResponse> {
     try {
       const token = getAuthToken();

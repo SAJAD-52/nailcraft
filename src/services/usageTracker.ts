@@ -1,6 +1,17 @@
 import { ProFeatureKey } from '../types/studio';
 
-export const FREE_USES_PER_PRO_FEATURE = 2;
+export const FREE_USES_PER_PRO_FEATURE = 1;
+let runtimeFreeTrialLimit = FREE_USES_PER_PRO_FEATURE;
+
+export function setRuntimeFreeTrialLimit(limit: number): void {
+  if (typeof limit === 'number' && Number.isFinite(limit)) {
+    runtimeFreeTrialLimit = Math.max(0, Math.min(5, Math.floor(limit)));
+  }
+}
+
+export function getRuntimeFreeTrialLimit(): number {
+  return runtimeFreeTrialLimit;
+}
 
 export const PRO_FEATURE_KEYS: ProFeatureKey[] = [
   'finish_mixer',
@@ -12,6 +23,12 @@ export const PRO_FEATURE_KEYS: ProFeatureKey[] = [
   'price_estimator',
   'wardrobe_countdown',
 ];
+
+// Tech Card live preview is visible to create desire, while HD PNG/Copy export requires Pro immediately
+export function getFeatureLimit(feature: ProFeatureKey): number {
+  if (feature === 'tech_card') return 0;
+  return runtimeFreeTrialLimit;
+}
 
 export type FeatureUsageMap = Record<ProFeatureKey, number>;
 
@@ -65,7 +82,7 @@ export class UsageTracker {
 
   static getRemainingUses(usage: FeatureUsageMap, feature: ProFeatureKey, isPro: boolean): number {
     if (isPro) return Infinity;
-    return Math.max(0, FREE_USES_PER_PRO_FEATURE - this.getUsedCount(usage, feature));
+    return Math.max(0, getFeatureLimit(feature) - this.getUsedCount(usage, feature));
   }
 
   static canUseFeature(usage: FeatureUsageMap, feature: ProFeatureKey, isPro: boolean): boolean {
@@ -81,8 +98,9 @@ export class UsageTracker {
     if (isPro) {
       return { allowed: true, nextUsage: usage, remaining: Infinity };
     }
+    const limit = getFeatureLimit(feature);
     const used = this.getUsedCount(usage, feature);
-    if (used >= FREE_USES_PER_PRO_FEATURE) {
+    if (used >= limit) {
       return { allowed: false, nextUsage: usage, remaining: 0 };
     }
     const nextUsage: FeatureUsageMap = {
@@ -93,13 +111,7 @@ export class UsageTracker {
     return {
       allowed: true,
       nextUsage,
-      remaining: Math.max(0, FREE_USES_PER_PRO_FEATURE - nextUsage[feature]),
+      remaining: Math.max(0, limit - nextUsage[feature]),
     };
-  }
-
-  static resetTrials(): FeatureUsageMap {
-    const clean = createInitialUsageMap();
-    this.saveLocal(clean);
-    return clean;
   }
 }

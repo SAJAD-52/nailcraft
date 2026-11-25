@@ -73,6 +73,23 @@ export function formatCurrencyRange(minUsd: number, maxUsd: number, currency: Cu
 }
 
 export function detectLocaleDefaults(): { language: LanguageCode; currency: CurrencyCode } {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    const paramLang = params.get('lang')?.toLowerCase();
+    const paramCurr = params.get('currency')?.toUpperCase() as CurrencyCode | undefined;
+
+    if (paramLang && ['en', 'fr', 'es', 'de', 'it', 'ar'].includes(paramLang)) {
+      const lang = paramLang as LanguageCode;
+      const defaultCurr: CurrencyCode =
+        paramCurr && CURRENCIES[paramCurr]
+          ? paramCurr
+          : lang === 'fr' || lang === 'es' || lang === 'de' || lang === 'it'
+            ? 'EUR'
+            : 'USD';
+      return { language: lang, currency: defaultCurr };
+    }
+  }
+
   if (typeof navigator === 'undefined') {
     return { language: 'en', currency: 'USD' };
   }
@@ -81,6 +98,8 @@ export function detectLocaleDefaults(): { language: LanguageCode; currency: Curr
   let language: LanguageCode = 'en';
   if (locale.startsWith('fr')) language = 'fr';
   else if (locale.startsWith('es')) language = 'es';
+  else if (locale.startsWith('de')) language = 'de';
+  else if (locale.startsWith('it')) language = 'it';
   else if (locale.startsWith('ar')) language = 'ar';
 
   let currency: CurrencyCode = 'USD';
@@ -92,8 +111,13 @@ export function detectLocaleDefaults(): { language: LanguageCode; currency: Curr
     locale.includes('-es') ||
     locale.includes('-de') ||
     locale.includes('-it') ||
+    locale.includes('-at') ||
+    locale.includes('-be') ||
+    locale.includes('-nl') ||
     locale.startsWith('fr') ||
-    locale.startsWith('es')
+    locale.startsWith('es') ||
+    locale.startsWith('de') ||
+    locale.startsWith('it')
   ) {
     currency = 'EUR';
   }
