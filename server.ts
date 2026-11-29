@@ -672,7 +672,10 @@ async function startServer() {
     if (!isSameOriginOrAjax(req)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
-    res.setHeader('Set-Cookie', buildCookieString(SESSION_COOKIE_NAME, '', 0));
+    res.setHeader('Set-Cookie', [
+      buildCookieString(SESSION_COOKIE_NAME, '', 0),
+      buildCookieString(PRO_RECEIPT_COOKIE_NAME, '', 0),
+    ]);
     return res.json({ ok: true });
   });
 
@@ -789,13 +792,17 @@ async function startServer() {
           (metaUserId && metaUserId !== 'guest' ? usersById.get(metaUserId) : undefined) ||
           (sessionEmail ? usersByEmail.get(sessionEmail) : undefined);
 
-        const cookiesToSet: string[] = [
-          buildCookieString(
-            PRO_RECEIPT_COOKIE_NAME,
-            signPayload({ paid: true, sid: session.id, exp: Date.now() + 1000 * 60 * 60 * 24 * 30 }),
-            60 * 60 * 24 * 30
-          ),
-        ];
+        const resolvedUserId = authUser?.id || (metaUserId && metaUserId !== 'guest' ? metaUserId : undefined);
+        const cookiesToSet: string[] = [];
+        if (!target && !resolvedUserId) {
+          cookiesToSet.push(
+            buildCookieString(
+              PRO_RECEIPT_COOKIE_NAME,
+              signPayload({ paid: true, sid: session.id, exp: Date.now() + 1000 * 60 * 60 * 24 * 30 }),
+              60 * 60 * 24 * 30
+            )
+          );
+        }
 
         if (target) {
           target.isPro = true;
@@ -808,7 +815,6 @@ async function startServer() {
           cookiesToSet.push(buildCookieString(SESSION_COOKIE_NAME, signSessionToken(target), 60 * 60 * 24 * 14));
         }
 
-        const resolvedUserId = authUser?.id || (metaUserId && metaUserId !== 'guest' ? metaUserId : undefined);
         await syncProToSupabaseRest(
           resolvedUserId,
           typeof session.customer === 'string' ? session.customer : undefined,
@@ -828,7 +834,9 @@ async function startServer() {
           eventSourceUrl: getSafeBaseUrl(req),
         });
 
-        res.setHeader('Set-Cookie', cookiesToSet);
+        if (cookiesToSet.length > 0) {
+          res.setHeader('Set-Cookie', cookiesToSet);
+        }
       }
 
       return res.json({
@@ -874,15 +882,6 @@ async function startServer() {
     }
 
     await syncProToSupabaseRest(userId, stripeMatch.customerId, email || undefined);
-
-    res.setHeader(
-      'Set-Cookie',
-      buildCookieString(
-        PRO_RECEIPT_COOKIE_NAME,
-        signPayload({ paid: true, sid: 'synced', exp: Date.now() + 1000 * 60 * 60 * 24 * 30 }),
-        60 * 60 * 24 * 30
-      )
-    );
 
     return res.json({ isPro: true, customerId: stripeMatch.customerId });
   });

@@ -794,7 +794,10 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     if (!isSameOriginOrAjax(req)) {
       return sendJson(res, 403, { error: 'Forbidden' });
     }
-    res.setHeader('Set-Cookie', buildCookieString(SESSION_COOKIE_NAME, '', 0));
+    res.setHeader('Set-Cookie', [
+      buildCookieString(SESSION_COOKIE_NAME, '', 0),
+      buildCookieString(PRO_RECEIPT_COOKIE_NAME, '', 0),
+    ]);
     return sendJson(res, 200, { ok: true });
   }
 
@@ -920,9 +923,13 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
           (metaUserId && metaUserId !== 'guest' ? getUserById(metaUserId) : undefined) ||
           (sessionEmail ? getUserByEmail(sessionEmail) : undefined);
 
-        const cookiesToSet: string[] = [
-          buildCookieString(PRO_RECEIPT_COOKIE_NAME, signPaidProReceipt(session.id), 60 * 60 * 24 * 30),
-        ];
+        const resolvedUserId = authUser?.id || (metaUserId && metaUserId !== 'guest' ? metaUserId : undefined);
+        const cookiesToSet: string[] = [];
+        if (!target && !resolvedUserId) {
+          cookiesToSet.push(
+            buildCookieString(PRO_RECEIPT_COOKIE_NAME, signPaidProReceipt(session.id), 60 * 60 * 24 * 30)
+          );
+        }
 
         if (target) {
           target.isPro = true;
@@ -933,7 +940,6 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
           cookiesToSet.push(buildCookieString(SESSION_COOKIE_NAME, signSessionToken(target), 60 * 60 * 24 * 14));
         }
 
-        const resolvedUserId = authUser?.id || (metaUserId && metaUserId !== 'guest' ? metaUserId : undefined);
         await syncProToSupabaseRest(
           resolvedUserId,
           typeof session.customer === 'string' ? session.customer : undefined,
@@ -957,7 +963,9 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
           eventSourceUrl: getSafeBaseUrl(req),
         });
 
-        res.setHeader('Set-Cookie', cookiesToSet);
+        if (cookiesToSet.length > 0) {
+          res.setHeader('Set-Cookie', cookiesToSet);
+        }
       }
 
       return sendJson(res, 200, {
@@ -1004,11 +1012,6 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     }
 
     await syncProToSupabaseRest(userId, stripeMatch.customerId, email || undefined);
-
-    res.setHeader(
-      'Set-Cookie',
-      buildCookieString(PRO_RECEIPT_COOKIE_NAME, signPaidProReceipt('synced'), 60 * 60 * 24 * 30)
-    );
 
     return sendJson(res, 200, { isPro: true, customerId: stripeMatch.customerId });
   }

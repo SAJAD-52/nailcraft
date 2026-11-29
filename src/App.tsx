@@ -191,8 +191,9 @@ export default function App() {
       if (currSession) {
         setSession(currSession);
         setIsPro(currSession.isPro || paidPro);
-      } else if (paidPro) {
-        setIsPro(true);
+      } else {
+        setSession(null);
+        setIsPro(paidPro);
       }
 
       const urlParams = new URLSearchParams(window.location.search);
@@ -526,7 +527,7 @@ export default function App() {
 
   const syncUserSessionData = async (nextSession: UserSession) => {
     setSession(nextSession);
-    setIsPro((prev) => prev || nextSession.isPro);
+    setIsPro(nextSession.isPro);
     const [designs, evs, pressOn, loadedCanvases] = await Promise.all([
       SupabaseService.loadSavedDesigns(nextSession.id),
       SupabaseService.loadEvents(nextSession.id),
@@ -566,10 +567,10 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    await SupabaseService.signOut();
     setSession(null);
     setIsPro(false);
     setAdminModalOpen(false);
+    await SupabaseService.signOut();
   };
 
   const handleAdminSettingsApplied = (next: PublicSiteSettings) => {

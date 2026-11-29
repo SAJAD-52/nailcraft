@@ -384,10 +384,6 @@ export const SupabaseService = {
   },
 
   async signOut(): Promise<void> {
-    const sb = await ensureSupabaseClient();
-    if (sb) {
-      await sb.auth.signOut();
-    }
     memoryAuthToken = null;
     try {
       await fetch('/api/auth/logout', {
@@ -397,6 +393,10 @@ export const SupabaseService = {
       });
     } catch {
       // Ignore network errors
+    }
+    const sb = await ensureSupabaseClient();
+    if (sb) {
+      await sb.auth.signOut();
     }
   },
 
