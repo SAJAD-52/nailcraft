@@ -20,6 +20,7 @@ import {
 import { AccountModal } from './components/AccountModal';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { CustomPhotoModal } from './components/CustomPhotoModal';
+import { LandingPage } from './components/LandingPage';
 import { NailCanvas } from './components/NailCanvas';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { CareTimerPanel, BasicStudioPanel } from './components/panels/BasicAndTimerPanels';
@@ -30,6 +31,7 @@ import { MoodboardPanel, TechCardPanel } from './components/panels/MoodboardAndT
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { UpgradeModal } from './components/UpgradeModal';
 import { DEFAULT_NAIL } from './data/catalog';
+import { LANDING_TRANSLATIONS } from './i18n/landingTranslations';
 import { LANGUAGE_META, TRANSLATIONS } from './i18n/translations';
 import { ADMIN_EMAIL, isAdminAccount, PublicSiteSettings } from './services/adminService';
 import { Analytics } from './services/analytics';
@@ -114,6 +116,15 @@ export default function App() {
   const [language, setLanguage] = useState<LanguageCode>(defaults.language);
   const [currency, setCurrency] = useState<CurrencyCode>(defaults.currency);
 
+  const [view, setView] = useState<'landing' | 'studio'>(() => {
+    if (typeof window === 'undefined') return 'landing';
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('checkout') === 'success' || q.get('studio') === '1' || q.get('tool')) {
+      return 'studio';
+    }
+    return 'landing';
+  });
+
   const [studio, setStudio] = useState<StudioState>(() => createInitialStudioState());
   const [activeTool, setActiveTool] = useState<StudioToolId>('basic_studio');
   const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
@@ -146,6 +157,7 @@ export default function App() {
   const isAdminUser = isAdminAccount(session?.email);
 
   const t = TRANSLATIONS[language];
+  const landingCopy = LANDING_TRANSLATIONS[language];
   const dir = LANGUAGE_META[language].dir;
 
   // Sync HTML dir & lang attributes for Arabic RTL / LTR
@@ -301,6 +313,7 @@ export default function App() {
         return;
       }
     }
+    setView('studio');
     setActiveTool(toolId);
     if (toolId === 'mani_pedi') {
       setStudio((prev) => ({ ...prev, activeCanvas: 'split' }));
@@ -310,6 +323,19 @@ export default function App() {
       if (typeof window !== 'undefined' && window.innerWidth < 1024 && window.scrollY > 30) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
+    }
+  };
+
+  const handleEnterStudioFromLanding = (
+    tool: StudioToolId = 'basic_studio',
+    presetColor?: { color: string; label: string }
+  ) => {
+    if (presetColor) {
+      updateHandNails({ color: presetColor.color, brandLabel: presetColor.label });
+    }
+    handleSelectTool(tool, false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -691,15 +717,16 @@ export default function App() {
       <OfflineIndicator message={t.pwa.offlineBanner} />
 
       {/* Strict 3-Zone Luxury Atelier Top Navigation Bar */}
-      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F7]/88 backdrop-blur-xl border-b border-[#E5DDDB]">
+      <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F7]/90 backdrop-blur-xl border-b border-[#E5DDDB]">
         <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#C5A267]/45 to-transparent" />
         <div className="max-w-[1440px] mx-auto px-4 lg:px-8 h-14 lg:h-[72px] flex items-center justify-between gap-4 lg:gap-8">
           {/* Zone 1: Atelier Monogram & Wordmark */}
           <a
-            href="#studio"
+            href="#overview"
             onClick={(e) => {
               e.preventDefault();
-              handleSelectTool('basic_studio', false);
+              setView('landing');
+              if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             className="group inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8C3B4D]/40 rounded-lg"
           >
@@ -742,13 +769,24 @@ export default function App() {
             </span>
           </a>
 
-          {/* Zone 2: 4 Clean Single-Line Editorial Nav Links (Desktop) */}
-          <nav className="hidden lg:flex items-center gap-9 text-[13px] font-medium tracking-[0.02em] text-[#6B5E5B]">
+          {/* Zone 2: 5 Clean Single-Line Editorial Nav Links (Desktop) */}
+          <nav className="hidden lg:flex items-center gap-8 text-[13px] font-medium tracking-[0.02em] text-[#6B5E5B]">
+            <button
+              type="button"
+              onClick={() => setView('landing')}
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
+                view === 'landing' && !upgradeModalOpen && !accountModalOpen
+                  ? 'text-[#1E1818] after:scale-x-100'
+                  : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
+              }`}
+            >
+              {landingCopy.navHome}
+            </button>
             <button
               type="button"
               onClick={() => handleSelectTool('basic_studio', false)}
               className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
-                activeTool !== 'wardrobe_countdown' && !upgradeModalOpen && !accountModalOpen
+                view === 'studio' && activeTool !== 'wardrobe_countdown' && !upgradeModalOpen && !accountModalOpen
                   ? 'text-[#1E1818] after:scale-x-100'
                   : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
               }`}
@@ -759,7 +797,7 @@ export default function App() {
               type="button"
               onClick={() => handleSelectTool('wardrobe_countdown', false)}
               className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
-                activeTool === 'wardrobe_countdown' && !upgradeModalOpen && !accountModalOpen
+                view === 'studio' && activeTool === 'wardrobe_countdown' && !upgradeModalOpen && !accountModalOpen
                   ? 'text-[#1E1818] after:scale-x-100'
                   : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
               }`}
@@ -793,18 +831,8 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Admin (only for admin account) + Single Primary Action */}
+          {/* Zone 3: Single Primary Action */}
           <div className="flex items-center gap-2 shrink-0">
-            {isAdminUser && (
-              <button
-                type="button"
-                onClick={() => setAdminModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E2E0] bg-white px-3.5 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D]" />
-                <span className="hidden sm:inline">Admin</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -841,65 +869,106 @@ export default function App() {
         )}
       </header>
 
-      {/* Main Studio Workspace */}
-      <main
-        className={`flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-2.5 lg:py-6 flex flex-col ${
-          mobileSheetOpen ? 'pb-[390px] lg:pb-8' : 'pb-24 lg:pb-8'
-        }`}
-      >
-        {/* Workspace Utility Toolbar (Below canvas on mobile so hand preview starts right under header; top on desktop) */}
-        <div className="order-2 lg:order-none flex flex-wrap items-center justify-between gap-2 pt-3 lg:pt-0 lg:pb-5">
-          <div className="text-xs text-[#6B5E5B] hidden sm:block">
-            {t.appTagline} · {isPro ? t.proActive : t.freePlan}
-          </div>
-
-          <div className="flex items-center gap-2 ms-auto">
-            {/* Language Switcher */}
-            <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2E0] bg-white px-2.5 py-1.5 text-xs text-[#1E1818] min-h-[38px]">
-              <Globe className="w-3.5 h-3.5 text-[#8C3B4D]" />
-              <select
-                aria-label="Language"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value as LanguageCode)}
-                className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
-              >
-                {(['en', 'fr', 'es', 'de', 'it', 'ar'] as LanguageCode[]).map((code) => (
-                  <option key={code} value={code}>
-                    {LANGUAGE_META[code].nativeLabel} · {LANGUAGE_META[code].label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {/* Currency Switcher */}
-            <select
-              aria-label="Currency"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-              className="rounded-xl border border-[#E8E2E0] bg-white px-2.5 py-1.5 text-xs font-mono-num font-medium text-[#1E1818] focus:outline-none cursor-pointer min-h-[38px]"
+      {/* Utility Strip (Language, Currency, Install, Admin shortcut) */}
+      <div className="max-w-[1440px] w-full mx-auto px-4 lg:px-8 pt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3 text-xs text-[#6B5E5B]">
+          {view === 'studio' && (
+            <button
+              type="button"
+              onClick={() => setView('landing')}
+              className="font-semibold text-[#8C3B4D] hover:underline whitespace-nowrap"
             >
-              {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => (
+              ← {landingCopy.navHome}
+            </button>
+          )}
+          <span className="hidden sm:inline">
+            {t.appTagline} · {isPro ? t.proActive : t.freePlan}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 ms-auto">
+          {isAdminUser && (
+            <button
+              type="button"
+              onClick={() => setAdminModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2E0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D]" />
+              <span>Admin</span>
+            </button>
+          )}
+          <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2E0] bg-white px-2.5 py-1.5 text-xs text-[#1E1818] min-h-[38px]">
+            <Globe className="w-3.5 h-3.5 text-[#8C3B4D]" />
+            <select
+              aria-label="Language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+              className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
+            >
+              {(['en', 'fr', 'es', 'de', 'it', 'ar'] as LanguageCode[]).map((code) => (
                 <option key={code} value={code}>
-                  {code}
+                  {LANGUAGE_META[code].nativeLabel} · {LANGUAGE_META[code].label}
                 </option>
               ))}
             </select>
+          </label>
 
-            <PWAInstallButton t={t.pwa} />
+          <select
+            aria-label="Currency"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+            className="rounded-xl border border-[#E8E2E0] bg-white px-2.5 py-1.5 text-xs font-mono-num font-medium text-[#1E1818] focus:outline-none cursor-pointer min-h-[38px]"
+          >
+            {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
 
-            <button
-              type="button"
-              onClick={() => setAccountModalOpen(true)}
-              aria-label={t.navAccount}
-              className="lg:hidden inline-flex items-center justify-center rounded-xl border border-[#E8E2E0] bg-white p-2 text-[#1E1818] min-h-[38px] min-w-[38px]"
-            >
-              <User className="w-4 h-4" />
-            </button>
-          </div>
+          <PWAInstallButton t={t.pwa} />
+
+          <button
+            type="button"
+            onClick={() => setAccountModalOpen(true)}
+            aria-label={t.navAccount}
+            className="lg:hidden inline-flex items-center justify-center rounded-xl border border-[#E8E2E0] bg-white p-2 text-[#1E1818] min-h-[38px] min-w-[38px]"
+          >
+            <User className="w-4 h-4" />
+          </button>
         </div>
+      </div>
 
+      {view === 'landing' ? (
+        <LandingPage
+          brandName={studio.brandName}
+          language={language}
+          currency={currency}
+          isPro={isPro}
+          dir={dir}
+          t={t}
+          onEnterStudio={handleEnterStudioFromLanding}
+          onOpenCustomPhoto={() => {
+            setView('studio');
+            setPhotoModalKind('hand');
+            setPhotoModalOpen(true);
+          }}
+          onOpenPricing={() => {
+            setTriggeredFeature(null);
+            setUpgradeModalOpen(true);
+          }}
+          onOpenAccount={() => setAccountModalOpen(true)}
+        />
+      ) : (
+      <>
+      {/* Main Studio Workspace */}
+      <main
+        className={`flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-2.5 lg:py-5 flex flex-col ${
+          mobileSheetOpen ? 'pb-[390px] lg:pb-8' : 'pb-24 lg:pb-8'
+        }`}
+      >
         {/* Desktop Split-Screen Layout / Mobile Canvas First */}
-        <div className="order-1 lg:order-none flex-1 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_390px] gap-6 items-start">
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_390px] gap-6 items-start">
           {/* Desktop Left Tool Rail */}
           <aside className="hidden lg:block rounded-3xl border border-[#E8E2E0] bg-white/85 backdrop-blur-md p-3 space-y-1">
             {TOOL_ITEMS.map((item) => {
@@ -1097,6 +1166,8 @@ export default function App() {
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {/* Single $4.99/mo Pro Upgrade Modal */}
       <UpgradeModal

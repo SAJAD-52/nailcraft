@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Receipt, Ruler } from 'lucide-react';
 import { BASIC_COLORS, mmToPressOnSize } from '../../data/catalog';
 import { TranslationDict } from '../../i18n/translations';
+import { getRuntimeFreeTrialLimit } from '../../services/usageTracker';
 import { FingerId, FinishType, PressOnProfile, StudioState } from '../../types/studio';
 import { triggerTactile } from '../../utils/haptics';
 
@@ -34,7 +35,7 @@ export const ManiPediPanel: React.FC<ManiPediPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.mani_pedi.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/1 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : `${remainingUses}/${getRuntimeFreeTrialLimit()} ${t.freeUsesLeft}`}
         </span>
       </div>
 
@@ -177,7 +178,7 @@ export const PressOnSizerPanel: React.FC<PressOnSizerPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.press_on_sizer.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/1 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : `${remainingUses}/${getRuntimeFreeTrialLimit()} ${t.freeUsesLeft}`}
         </span>
       </div>
 

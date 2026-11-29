@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Calendar, Clock, Receipt, Trash2 } from 'lucide-react';
 import { TranslationDict } from '../../i18n/translations';
+import { getRuntimeFreeTrialLimit } from '../../services/usageTracker';
 import { CurrencyCode, NailEventItem, NailLength, SavedDesign, StudioState } from '../../types/studio';
 import { formatCurrencyRange } from '../../utils/currency';
 import { triggerTactile } from '../../utils/haptics';
@@ -88,7 +89,7 @@ export const EstimatorPanel: React.FC<EstimatorPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.price_estimator.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/1 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : `${remainingUses}/${getRuntimeFreeTrialLimit()} ${t.freeUsesLeft}`}
         </span>
       </div>
 
@@ -262,7 +263,7 @@ export const WardrobeCountdownPanel: React.FC<WardrobeCountdownPanelProps> = ({
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.wardrobe_countdown.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : `${remainingUses}/1 ${t.freeUsesLeft}`}
+          {isPro ? t.unlimited : `${remainingUses}/${getRuntimeFreeTrialLimit()} ${t.freeUsesLeft}`}
         </span>
       </div>
 
