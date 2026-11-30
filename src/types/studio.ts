@@ -142,7 +142,8 @@ export interface UserSession {
 // Beauty Harmony & Routine Planner (5-Studio Unified Architecture)
 // -----------------------------------------------------------------------------
 
-export type StudioDomainId = 'nails' | 'jewelry' | 'hair' | 'lips' | 'eyes';
+export type BeautyTryOnDomainId = 'nails' | 'jewelry' | 'hair' | 'lips' | 'eyes';
+export type StudioDomainId = BeautyTryOnDomainId | 'perfume' | 'books';
 
 export type JewelryMetal = 'gold_18k' | 'silver_white_gold' | 'rose_gold';
 export type JewelryZone = 'hand_wrist' | 'neck' | 'ear';

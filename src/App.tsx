@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BellRing,
+  BookOpen,
   BookmarkCheck,
   CalendarClock,
   ChevronDown,
   ChevronUp,
   Clock,
   Crown,
+  Droplets,
   Eye,
   Footprints,
   Gem,
@@ -37,11 +39,13 @@ import { BrandShadesPanel, FinishMixerPanel } from './components/panels/FinishAn
 import { ManiPediPanel, PressOnSizerPanel } from './components/panels/ManiPediAndPressOnPanels';
 import { MoodboardPanel, TechCardPanel } from './components/panels/MoodboardAndTechCardPanels';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { BookStudio } from './components/studios/BookStudio';
 import { CroppedPhotoModal } from './components/studios/CroppedPhotoModal';
 import { EyeStudio } from './components/studios/EyeStudio';
 import { HairStudio } from './components/studios/HairStudio';
 import { JewelryStudio } from './components/studios/JewelryStudio';
 import { LipsStudio } from './components/studios/LipsStudio';
+import { PerfumeStudio } from './components/studios/PerfumeStudio';
 import { UpgradeModal } from './components/UpgradeModal';
 import {
   DEFAULT_BEAUTY_PROFILE,
@@ -54,6 +58,7 @@ import {
 import { DEFAULT_NAIL } from './data/catalog';
 import { BEAUTY_TRANSLATIONS } from './i18n/beautyTranslations';
 import { LANDING_TRANSLATIONS } from './i18n/landingTranslations';
+import { RITUAL_TRANSLATIONS } from './i18n/ritualTranslations';
 import { LANGUAGE_META, TRANSLATIONS } from './i18n/translations';
 import { ADMIN_EMAIL, isAdminAccount, PublicSiteSettings } from './services/adminService';
 import { Analytics } from './services/analytics';
@@ -77,8 +82,10 @@ import {
   FingerId,
   FinishType,
   HairState,
+  JewelryMetal,
   JewelryState,
   LanguageCode,
+  LipFinish,
   LipsState,
   LookbookItem,
   LookOccasion,
@@ -158,6 +165,8 @@ const DOMAIN_ITEMS: Array<{
   { id: 'hair', icon: Scissors },
   { id: 'lips', icon: Smile },
   { id: 'eyes', icon: Eye },
+  { id: 'perfume', icon: Droplets },
+  { id: 'books', icon: BookOpen },
 ];
 
 export default function App() {
@@ -217,6 +226,24 @@ export default function App() {
   const [beautySessions, setBeautySessions] = useState<BeautySessionItem[]>([]);
   const [dismissed24hBanner, setDismissed24hBanner] = useState<boolean>(false);
 
+  const [savedSignaturePerfume, setSavedSignaturePerfume] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      return window.localStorage.getItem('nailcraft_signature_perfume_v1');
+    } catch {
+      return null;
+    }
+  });
+  const [savedBookIds, setSavedBookIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('nailcraft_reading_shelf_v1');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [photoModalOpen, setPhotoModalOpen] = useState<boolean>(false);
   const [photoModalKind, setPhotoModalKind] = useState<'hand' | 'foot'>('hand');
   const [croppedModalZone, setCroppedModalZone] = useState<CroppedZoneKey | null>(null);
@@ -229,6 +256,7 @@ export default function App() {
   const t = TRANSLATIONS[language];
   const beautyCopy = BEAUTY_TRANSLATIONS[language];
   const landingCopy = LANDING_TRANSLATIONS[language];
+  const ritualCopy = RITUAL_TRANSLATIONS[language];
   const dir = LANGUAGE_META[language].dir;
 
   // Sync HTML dir & lang attributes for Arabic RTL / LTR
@@ -842,6 +870,66 @@ export default function App() {
   const handleDeleteBeautySession = async (id: string) => {
     const next = await BeautyVaultService.deleteBeautySession(id, session?.id);
     setBeautySessions(next);
+  };
+
+  const handleSaveSignaturePerfume = (perfumeId: string) => {
+    setSavedSignaturePerfume(perfumeId);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('nailcraft_signature_perfume_v1', perfumeId);
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  };
+
+  const handleToggleSaveBook = (bookId: string) => {
+    setSavedBookIds((prev) => {
+      const next = prev.includes(bookId) ? prev.filter((id) => id !== bookId) : [bookId, ...prev];
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('nailcraft_reading_shelf_v1', JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleApplyScentBeautyPairing = (pairing: {
+    nailHex: string;
+    nailBrandLabel: string;
+    lipHex: string;
+    lipName: string;
+    lipFinish: LipFinish;
+    metal: JewelryMetal;
+  }) => {
+    updateHandNails({ color: pairing.nailHex, brandLabel: pairing.nailBrandLabel });
+    setLipsState((prev) => ({
+      ...prev,
+      shadeHex: pairing.lipHex,
+      shadeName: pairing.lipName,
+      finish: pairing.lipFinish,
+      matchedWithNails: false,
+    }));
+    setJewelryState((prev) => ({ ...prev, metal: pairing.metal }));
+  };
+
+  const handleApplyBookAesthetic = (pairing: {
+    nailHex: string;
+    lipHex: string;
+    metal: JewelryMetal;
+    bookTitle: string;
+  }) => {
+    updateHandNails({ color: pairing.nailHex, brandLabel: pairing.bookTitle.slice(0, 26) });
+    setLipsState((prev) => ({
+      ...prev,
+      shadeHex: pairing.lipHex,
+      shadeName: pairing.bookTitle.slice(0, 24),
+      matchedWithNails: true,
+    }));
+    setJewelryState((prev) => ({ ...prev, metal: pairing.metal }));
   };
 
   const handleAdminSettingsApplied = (next: PublicSiteSettings) => {
@@ -1527,7 +1615,7 @@ export default function App() {
             onSaveLook={() => handleOpenVault('lookbook')}
             onRequirePro={() => openProGateReason(beautyCopy.proExportHint)}
           />
-        ) : (
+        ) : activeDomain === 'eyes' ? (
           <EyeStudio
             state={eyeState}
             brandName={studio.brandName}
@@ -1540,6 +1628,27 @@ export default function App() {
             onRemoveCroppedPhoto={(zone) => void handleRemoveCroppedPhoto(zone)}
             onSaveLook={() => handleOpenVault('lookbook')}
             onRequirePro={() => openProGateReason(beautyCopy.proExportHint)}
+          />
+        ) : activeDomain === 'perfume' ? (
+          <PerfumeStudio
+            brandName={studio.brandName}
+            isPro={isPro}
+            dir={dir}
+            beautyCopy={beautyCopy}
+            ritualCopy={ritualCopy}
+            savedSignatureId={savedSignaturePerfume}
+            onSaveSignature={handleSaveSignaturePerfume}
+            onApplyBeautyPairing={handleApplyScentBeautyPairing}
+            onRequirePro={() => openProGateReason(beautyCopy.proExportHint)}
+          />
+        ) : (
+          <BookStudio
+            beautyCopy={beautyCopy}
+            ritualCopy={ritualCopy}
+            savedBookIds={savedBookIds}
+            onToggleSaveBook={handleToggleSaveBook}
+            onScheduleReadingSession={(bookTitle) => handleOpenVault('planner', bookTitle)}
+            onApplyBookAesthetic={handleApplyBookAesthetic}
           />
         )}
       </main>
@@ -1635,7 +1744,7 @@ export default function App() {
       </div>
       ) : (
         <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe border-t border-[#E5DDDB] bg-white/95 backdrop-blur-xl">
-          <div className="flex items-center justify-around px-2 py-1.5">
+          <div className="flex items-center gap-1 overflow-x-auto studio-scroll px-2 py-1.5">
             {DOMAIN_ITEMS.map((dom) => {
               const Icon = dom.icon;
               const isActive = activeDomain === dom.id;
@@ -1644,8 +1753,8 @@ export default function App() {
                   key={dom.id}
                   type="button"
                   onClick={() => handleSelectDomain(dom.id)}
-                  className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold min-h-[44px] ${
-                    isActive ? 'text-[#8C3B4D]' : 'text-[#6B5E5B]'
+                  className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold min-h-[44px] shrink-0 ${
+                    isActive ? 'text-[#8C3B4D] bg-[#FAF3F5]' : 'text-[#6B5E5B]'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -1656,7 +1765,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleOpenVault('lookbook')}
-              className="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold text-[#6B5E5B] min-h-[44px]"
+              className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold text-[#6B5E5B] min-h-[44px] shrink-0"
             >
               <BookmarkCheck className="w-4 h-4 text-[#8C3B4D]" />
               <span className="whitespace-nowrap">{beautyCopy.navVault}</span>

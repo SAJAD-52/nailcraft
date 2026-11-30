@@ -16,6 +16,8 @@ export interface BeautyCopy {
     hair: string;
     lips: string;
     eyes: string;
+    perfume: string;
+    books: string;
   };
   croppedModal: {
     title: string;
@@ -243,6 +245,8 @@ const EN_BEAUTY: BeautyCopy = {
     hair: 'Hair Color',
     lips: 'Lips',
     eyes: 'Eyes & Shades',
+    perfume: 'Parfum Quiz',
+    books: 'Book Salon',
   },
   croppedModal: {
     title: 'Cropped Zone Upload',
@@ -496,6 +500,8 @@ const FR_BEAUTY: BeautyCopy = {
     hair: 'Cheveux',
     lips: 'Lèvres',
     eyes: 'Yeux & Solaires',
+    perfume: 'Quiz Parfum',
+    books: 'Salon Livres',
   },
   croppedModal: {
     title: 'Import Zone Recadrée',
@@ -749,6 +755,8 @@ const AR_BEAUTY: BeautyCopy = {
     hair: 'صبغة الشعر',
     lips: 'الشفاه',
     eyes: 'العيون والنظارات',
+    perfume: 'اختبار العطر',
+    books: 'مقترح الكتب',
   },
   croppedModal: {
     title: 'رفع صورة لجزء محدد فقط',
@@ -997,7 +1005,7 @@ export const BEAUTY_TRANSLATIONS: Record<LanguageCode, BeautyCopy> = {
     privacySubnote: 'Sube solo zonas recortadas (mano, cabello trasero, labios, ojo, cuello, oreja) o usa los modelos del estudio.',
     uploadCroppedBtn: 'Subir Foto Recortada',
     useStudioModelBtn: 'Modelo Estudio',
-    studioDomains: { nails: 'Uñas', jewelry: 'Joyería', hair: 'Cabello', lips: 'Labios', eyes: 'Ojos y Gafas' },
+    studioDomains: { nails: 'Uñas', jewelry: 'Joyería', hair: 'Cabello', lips: 'Labios', eyes: 'Ojos y Gafas', perfume: 'Quiz Perfume', books: 'Salón Libros' },
     vault: {
       ...EN_BEAUTY.vault,
       hubTitle: 'Mi Cofre de Belleza y Agenda Mensual',
@@ -1011,7 +1019,7 @@ export const BEAUTY_TRANSLATIONS: Record<LanguageCode, BeautyCopy> = {
     privacySubnote: 'Nur zugeschnittene Teilfotos (Hand, Hinterkopf, Lippen, Auge, Hals, Ohr) oder Studio-Modelle nutzen.',
     uploadCroppedBtn: 'Ausschnitt hochladen',
     useStudioModelBtn: 'Studio-Modell',
-    studioDomains: { nails: 'Nägel', jewelry: 'Schmuck', hair: 'Haarfarbe', lips: 'Lippen', eyes: 'Augen & Brillen' },
+    studioDomains: { nails: 'Nägel', jewelry: 'Schmuck', hair: 'Haarfarbe', lips: 'Lippen', eyes: 'Augen & Brillen', perfume: 'Parfum-Quiz', books: 'Buch-Salon' },
     vault: {
       ...EN_BEAUTY.vault,
       hubTitle: 'Mein Beauty-Tresor & Monatsplaner',
@@ -1025,7 +1033,7 @@ export const BEAUTY_TRANSLATIONS: Record<LanguageCode, BeautyCopy> = {
     privacySubnote: 'Carica solo foto ritagliate (mano, retro capelli, labbra, occhio, collo, orecchio) o usa i modelli studio.',
     uploadCroppedBtn: 'Carica Zona Ritagliata',
     useStudioModelBtn: 'Modello Studio',
-    studioDomains: { nails: 'Unghie', jewelry: 'Gioielli', hair: 'Capelli', lips: 'Labbra', eyes: 'Occhi & Occhiali' },
+    studioDomains: { nails: 'Unghie', jewelry: 'Gioielli', hair: 'Capelli', lips: 'Labbra', eyes: 'Occhi & Occhiali', perfume: 'Quiz Profumo', books: 'Salotto Libri' },
     vault: {
       ...EN_BEAUTY.vault,
       hubTitle: 'Il Mio Beauty Vault & Agenda Mensile',
