@@ -195,7 +195,7 @@ export const HairStudio: React.FC<HairStudioProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (hairPhoto) {
+                if (hairPhoto && usePhotoBg === 'studio') {
                   setUsePhotoBg('photo');
                 } else {
                   onOpenCroppedPhoto('hair');

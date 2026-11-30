@@ -24,6 +24,10 @@ export interface BeautyCopy {
     choosePhoto: string;
     zoomLabel: string;
     rotateLabel: string;
+    resetAlign: string;
+    guideHint: string;
+    eyeGuideLenses: string;
+    eyeGuideSunglasses: string;
     saveCropped: string;
     cancel: string;
     zoneTitles: {
@@ -245,8 +249,12 @@ const EN_BEAUTY: BeautyCopy = {
     privacyHeadline: 'No full-face photo ever required',
     privacyBody: 'Keep your identity private—frame only the close-up zone needed for fitting. Saved encrypted to your account.',
     choosePhoto: 'Choose Cropped Photo',
-    zoomLabel: 'Zoom',
+    zoomLabel: 'Zoom / Size',
     rotateLabel: 'Tilt',
+    resetAlign: 'Reset Fit',
+    guideHint: 'Drag, shrink, or enlarge your photo to align it with the dashed studio guide.',
+    eyeGuideLenses: 'Iris Lens Guide',
+    eyeGuideSunglasses: 'Sunglasses Guide',
     saveCropped: 'Use Cropped Photo',
     cancel: 'Cancel',
     zoneTitles: {
@@ -261,7 +269,7 @@ const EN_BEAUTY: BeautyCopy = {
       ear: 'Capture a close side view of your ear without full face.',
       hair: 'Photograph the back or side of your hair away from your face.',
       lips: 'Crop tightly around the mouth and chin area only.',
-      eyes: 'Frame just one eye or your upper brow-bridge for glasses.',
+      eyes: 'Frame just one eye for lenses or both brow arches for sunglasses.',
     },
   },
   jewelry: {
@@ -494,8 +502,12 @@ const FR_BEAUTY: BeautyCopy = {
     privacyHeadline: 'Aucune photo visage complet requise',
     privacyBody: 'Préservez votre anonymat : cadrez uniquement la zone utile. Stocké en sécurité dans votre compte.',
     choosePhoto: 'Choisir une photo recadrée',
-    zoomLabel: 'Zoom',
+    zoomLabel: 'Taille / Zoom',
     rotateLabel: 'Inclinaison',
+    resetAlign: 'Réinitialiser',
+    guideHint: 'Déplacez, réduisez ou agrandissez la photo pour l’aligner sur le repère pointillé.',
+    eyeGuideLenses: 'Repère Lentilles',
+    eyeGuideSunglasses: 'Repère Solaires',
     saveCropped: 'Utiliser cette zone',
     cancel: 'Annuler',
     zoneTitles: {
@@ -510,7 +522,7 @@ const FR_BEAUTY: BeautyCopy = {
       ear: 'Prenez une photo rapprochée de l’oreille de profil.',
       hair: 'Photographiez l’arrière ou le côté de la chevelure sans le visage.',
       lips: 'Recadrez strictement autour des lèvres et du menton.',
-      eyes: 'Cadrez un œil ou le haut du nez pour les lunettes.',
+      eyes: 'Cadrez un œil pour les lentilles ou le pont sourcilier pour les lunettes.',
     },
   },
   jewelry: {
@@ -743,8 +755,12 @@ const AR_BEAUTY: BeautyCopy = {
     privacyHeadline: 'لا يُطلب أبداً تصوير الوجه كاملاً',
     privacyBody: 'حافظي على خصوصيتك: التقطي فقط المنطقة القريبة المطلوبة للتجربة، وتُحفظ بأمان في حسابك.',
     choosePhoto: 'اختاري صورة مقصوصة',
-    zoomLabel: 'تكبير',
+    zoomLabel: 'تكبير / تصغير',
     rotateLabel: 'تدوير',
+    resetAlign: 'إعادة ضبط',
+    guideHint: 'اسحبي الصورة وكبّريها أو صغّريها مع التدوير حتى تتطابق مع المعلم المتقطع.',
+    eyeGuideLenses: 'معلم العدسة',
+    eyeGuideSunglasses: 'معلم النظارات',
     saveCropped: 'اعتماد الصورة',
     cancel: 'إلغاء',
     zoneTitles: {
@@ -759,7 +775,7 @@ const AR_BEAUTY: BeautyCopy = {
       ear: 'التقطي لقطة قريبة للأذن فقط بدون إظهار الوجه.',
       hair: 'صوّري الشعر من الخلف أو الجانب بعيداً عن ملامح الوجه.',
       lips: 'قصّي الصورة لتشمل الشفاه ومحيطها فقط.',
-      eyes: 'قصّي عيناً واحدة للعدسات أو أعلى الحاجب والأنف للنظارات.',
+      eyes: 'ضعي القزحية داخل الدائرة للعدسات أو العينين على معلم النظارات.',
     },
   },
   jewelry: {

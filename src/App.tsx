@@ -1746,9 +1746,10 @@ export default function App() {
       {/* Privacy-First Cropped Zone Photo Modal (Neck, Ear, Hair Back, Lips, Eye/Brow Bridge) */}
       {croppedModalZone && (
         <CroppedPhotoModal
-          key={croppedModalZone}
+          key={`${croppedModalZone}-${eyeState.activeTab}`}
           isOpen={Boolean(croppedModalZone)}
           zone={croppedModalZone}
+          initialEyeGuide={eyeState.activeTab}
           existingDataUrl={beautyProfile.croppedPhotos[croppedModalZone]}
           copy={beautyCopy}
           onClose={() => setCroppedModalZone(null)}

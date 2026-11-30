@@ -335,7 +335,7 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (eyePhoto) {
+                if (eyePhoto && usePhotoBg === 'studio') {
                   setUsePhotoBg('photo');
                 } else {
                   onOpenCroppedPhoto('eyes');

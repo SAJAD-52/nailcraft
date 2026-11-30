@@ -120,7 +120,7 @@ export const LipsStudio: React.FC<LipsStudioProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (lipsPhoto) {
+                if (lipsPhoto && usePhotoBg === 'studio') {
                   setUsePhotoBg('photo');
                 } else {
                   onOpenCroppedPhoto('lips');

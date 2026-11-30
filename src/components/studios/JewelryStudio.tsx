@@ -548,7 +548,8 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
                 type="button"
                 onClick={() => {
                   const zoneKey = state.zone === 'neck' ? 'neck' : 'ear';
-                  if ((zoneKey === 'neck' && neckPhoto) || (zoneKey === 'ear' && earPhoto)) {
+                  const hasExisting = (zoneKey === 'neck' && neckPhoto) || (zoneKey === 'ear' && earPhoto);
+                  if (hasExisting && usePhotoBg === 'studio') {
                     setUsePhotoBg('photo');
                   } else {
                     onOpenCroppedPhoto(zoneKey);
