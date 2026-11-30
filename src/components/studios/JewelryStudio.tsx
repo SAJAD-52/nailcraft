@@ -6,6 +6,7 @@ import { SKIN_TONES } from '../../data/catalog';
 import { BeautyCopy } from '../../i18n/beautyTranslations';
 import { TranslationDict } from '../../i18n/translations';
 import { exportBeautyTechCardPng } from '../../services/beautyVaultService';
+import { track } from '../../services/track';
 import {
   BraceletStyle,
   CroppedPhotoMap,
@@ -87,10 +88,7 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
   const ringDiameterMm = (euNum / Math.PI).toFixed(1);
 
   const handleExportCard = () => {
-    if (!isPro) {
-      onRequirePro();
-      return;
-    }
+    track('ExportClicked', { feature: isPro ? 'jewelry_card_hd' : 'jewelry_card_preview' });
     exportBeautyTechCardPng({
       brandName: nailState.brandName,
       cardTitle: copy.jewelry.techCardTitle,
@@ -109,7 +107,11 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
       ],
       footerNote: `${nailState.brandName} · ${copy.privacyBadge}`,
       fileName: `jewelry-spec-${state.zone}.png`,
+      watermarked: !isPro,
     });
+    if (!isPro) {
+      onRequirePro();
+    }
   };
 
   const renderMetalDefs = () => (

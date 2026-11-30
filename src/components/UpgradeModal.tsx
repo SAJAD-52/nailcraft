@@ -9,12 +9,14 @@ interface UpgradeModalProps {
   triggeredFeature: ProFeatureKey | null;
   customTriggerLabel?: string | null;
   currency: CurrencyCode;
+  trialDays: number;
   isLoading: boolean;
   checkoutSession: { url: string; sessionId: string } | null;
   checkoutError: string | null;
   onClose: () => void;
   onStartCheckout: () => void;
   onVerifyCheckout: (sessionId: string) => Promise<boolean>;
+  onOpenTerms: () => void;
   t: TranslationDict;
 }
 
@@ -23,12 +25,14 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   triggeredFeature,
   customTriggerLabel,
   currency,
+  trialDays,
   isLoading,
   checkoutSession,
   checkoutError,
   onClose,
   onStartCheckout,
   onVerifyCheckout,
+  onOpenTerms,
   t,
 }) => {
   const [verifying, setVerifying] = useState(false);
@@ -56,7 +60,9 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
 
   if (!isOpen) return null;
 
-  const priceDisplay = CURRENCIES[currency].proPriceFormatted;
+  const currCfg = CURRENCIES[currency];
+  const priceDisplay = currCfg.proPriceFormatted;
+  const periodLabel = '/month';
 
   const handleManualVerify = async () => {
     if (!checkoutSession?.sessionId) return;
@@ -127,7 +133,9 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
           <div className="grid grid-cols-2 gap-2.5 text-xs">
             <div className="rounded-xl border border-[#E8E2E0] bg-white p-3">
               <div className="text-[11px] font-semibold text-[#6B5E5B]">{t.upgradeModal.comparisonFreeLabel}</div>
-              <div className="mt-0.5 font-medium text-[#1E1818]">{t.upgradeModal.comparisonFreeValue}</div>
+              <div className="mt-0.5 font-medium text-[#1E1818]">
+                2 looks · 2 sessions · watermarked preview
+              </div>
             </div>
             <div className="rounded-xl border border-[#8C3B4D]/40 bg-[#8C3B4D]/5 p-3">
               <div className="text-[11px] font-semibold text-[#8C3B4D]">{t.upgradeModal.comparisonProLabel}</div>
@@ -135,13 +143,22 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
             </div>
           </div>
 
-          {/* Single Monthly Plan Box */}
+          {/* Pro Plan Box */}
           <div className="rounded-2xl border border-[#8C3B4D]/35 bg-[#FAF8F7] p-5">
             <div className="flex items-baseline justify-between gap-3 pb-4 border-b border-[#E8E2E0]">
-              <span className="text-sm font-semibold text-[#1E1818]">{t.upgradeModal.planName}</span>
-              <div className="flex items-baseline gap-1">
-                <span className="font-mono-num text-3xl font-semibold text-[#1E1818]">{priceDisplay}</span>
-                <span className="text-xs text-[#6B5E5B]">{t.upgradeModal.perMonth}</span>
+              <div>
+                <span className="text-sm font-semibold text-[#1E1818]">{t.upgradeModal.planName}</span>
+                {trialDays > 0 && (
+                  <p className="text-[11px] font-semibold text-[#8C3B4D] mt-0.5">
+                    {trialDays}-day free trial · Cancel anytime
+                  </p>
+                )}
+              </div>
+              <div className="text-end">
+                <div className="flex items-baseline gap-1 justify-end">
+                  <span className="font-mono-num text-3xl font-semibold text-[#1E1818]">{priceDisplay}</span>
+                  <span className="text-xs text-[#6B5E5B]">{periodLabel}</span>
+                </div>
               </div>
             </div>
 
@@ -199,16 +216,32 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
               >
                 {isLoading
                   ? t.upgradeModal.preparingCheckout
-                  : `${t.upgradeModal.checkoutCta} · ${priceDisplay}${t.upgradeModal.perMonth}`}
+                  : trialDays > 0
+                    ? `Start ${trialDays}-day free trial · ${priceDisplay}${periodLabel}`
+                    : `${t.upgradeModal.checkoutCta} · ${priceDisplay}${periodLabel}`}
               </button>
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#6B5E5B]">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D] shrink-0" />
                 <span>{t.upgradeModal.paymentMethodsNote}</span>
               </div>
+              <p className="text-center text-[11px] text-[#6B5E5B]">
+                By subscribing you agree to the{' '}
+                <a
+                  href="/terms"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onOpenTerms();
+                  }}
+                  className="underline hover:text-[#8C3B4D]"
+                >
+                  Terms
+                </a>
+                . Renews until cancelled.
+              </p>
             </div>
           )}
 
-          <p className="text-center text-[11px] text-[#6B5E5B]">{t.upgradeModal.cancelAnytime}</p>
+          <p className="text-center text-[11px] text-[#6B5E5B]">Cancel anytime · {t.upgradeModal.cancelAnytime}</p>
         </div>
       </div>
     </div>

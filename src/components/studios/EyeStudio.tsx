@@ -8,6 +8,7 @@ import {
 import { SKIN_TONES } from '../../data/catalog';
 import { BeautyCopy } from '../../i18n/beautyTranslations';
 import { exportBeautyTechCardPng } from '../../services/beautyVaultService';
+import { track } from '../../services/track';
 import {
   CroppedPhotoMap,
   CroppedZoneKey,
@@ -57,10 +58,7 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
   const tintStyle = SUNGLASSES_TINT_COLORS[state.sunglassesTint];
 
   const handleExportCard = () => {
-    if (!isPro) {
-      onRequirePro();
-      return;
-    }
+    track('ExportClicked', { feature: isPro ? 'eyes_card_hd' : 'eyes_card_preview' });
     exportBeautyTechCardPng({
       brandName,
       cardTitle: copy.eyes.title,
@@ -81,7 +79,11 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
       ],
       footerNote: `${brandName} · ${copy.privacyBadge}`,
       fileName: `eyes-shades-${state.activeTab}.png`,
+      watermarked: !isPro,
     });
+    if (!isPro) {
+      onRequirePro();
+    }
   };
 
   const renderSunglassesPaths = (shape: SunglassesShape): { left: string; right: string; bridge: string } => {

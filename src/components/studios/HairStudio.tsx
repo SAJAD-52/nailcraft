@@ -4,6 +4,7 @@ import { applyWarmCoolHairShift, HAIR_SHADE_CATALOG } from '../../data/beautyCat
 import { SKIN_TONES } from '../../data/catalog';
 import { BeautyCopy } from '../../i18n/beautyTranslations';
 import { exportBeautyTechCardPng } from '../../services/beautyVaultService';
+import { track } from '../../services/track';
 import { CroppedPhotoMap, CroppedZoneKey, HairColorMode, HairState, HairTexture } from '../../types/studio';
 
 interface HairStudioProps {
@@ -47,10 +48,7 @@ export const HairStudio: React.FC<HairStudioProps> = ({
   const shineOpacity = Math.max(0.05, Math.min(0.65, (state.shineIntensity / 100) * 0.58));
 
   const handleExportCard = () => {
-    if (!isPro) {
-      onRequirePro();
-      return;
-    }
+    track('ExportClicked', { feature: isPro ? 'hair_card_hd' : 'hair_card_preview' });
     exportBeautyTechCardPng({
       brandName,
       cardTitle: copy.hair.stylistCardTitle,
@@ -72,7 +70,11 @@ export const HairStudio: React.FC<HairStudioProps> = ({
       ],
       footerNote: `${brandName} · ${copy.privacyBadge}`,
       fileName: `hair-stylist-card-${state.shadeId}.png`,
+      watermarked: !isPro,
     });
+    if (!isPro) {
+      onRequirePro();
+    }
   };
 
   const renderHairSilhouetteSvg = (colorHex: string, isBefore: boolean) => {

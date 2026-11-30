@@ -26,6 +26,7 @@ export const StripeService = {
     email?: string;
     userId?: string;
     attribution?: AdAttribution;
+    marketingConsent?: boolean;
   }): Promise<CheckoutInitResponse> {
     try {
       const token = getAuthToken();

@@ -440,6 +440,7 @@ export function exportBeautyTechCardPng(params: {
   rows: Array<{ label: string; value: string }>;
   footerNote?: string;
   fileName: string;
+  watermarked?: boolean;
 }): void {
   const width = 1120;
   const height = 740;
@@ -527,6 +528,21 @@ export function exportBeautyTechCardPng(params: {
     ctx.fillStyle = '#8C3B4D';
     ctx.font = '500 14px "Plus Jakarta Sans", sans-serif';
     ctx.fillText(params.footerNote.slice(0, 95), 88, height - 80);
+  }
+
+  if (params.watermarked) {
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(-0.38);
+    ctx.fillStyle = 'rgba(140, 59, 77, 0.14)';
+    ctx.font = '600 28px Georgia, serif';
+    ctx.textAlign = 'center';
+    for (let y = -360; y <= 360; y += 160) {
+      for (let x = -520; x <= 520; x += 420) {
+        ctx.fillText('Made with NailCraft Studio', x, y);
+      }
+    }
+    ctx.restore();
   }
 
   const link = document.createElement('a');

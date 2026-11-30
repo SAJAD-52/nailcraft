@@ -3,6 +3,7 @@ import { Calendar, Check, Copy, Download, Receipt } from 'lucide-react';
 import { mmToPressOnSize, MOODBOARD_PRESETS, SKIN_TONES } from '../../data/catalog';
 import { TranslationDict } from '../../i18n/translations';
 import { getRuntimeFreeTrialLimit } from '../../services/usageTracker';
+import { track } from '../../services/track';
 import {
   FingerId,
   MoodboardPreset,
@@ -497,7 +498,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
   };
 
   const handleCopy = async () => {
-    if (!onConsumeExport()) return;
+    track('ExportClicked', { feature: 'tech_card_copy' });
     triggerTactile(10);
     const text = buildSpecText();
     setCopyFallbackText(null);
@@ -537,9 +538,9 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
     setCopyFallbackText(text);
   };
 
-  const handleDownloadPng = () => {
-    if (!onConsumeExport()) return;
+  const renderAndDownloadPng = (withWatermark: boolean) => {
     triggerTactile(12);
+    track('ExportClicked', { feature: withWatermark ? 'tech_card_preview' : 'tech_card_hd' });
 
     const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
     const canvas = document.createElement('canvas');
@@ -649,6 +650,21 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
       ctx.stroke();
     });
 
+    if (withWatermark) {
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(-0.35);
+      ctx.fillStyle = 'rgba(140, 59, 77, 0.16)';
+      ctx.font = '600 24px Georgia, serif';
+      ctx.textAlign = 'center';
+      for (let wy = -320; wy <= 320; wy += 145) {
+        for (let wx = -440; wx <= 440; wx += 370) {
+          ctx.fillText('Made with NailCraft Studio', wx, wy);
+        }
+      }
+      ctx.restore();
+    }
+
     const dataUrl = canvas.toDataURL('image/png');
     setExportedPngUrl(dataUrl);
 
@@ -680,12 +696,23 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
     }
   };
 
+  const handleDownloadPreviewPng = () => {
+    renderAndDownloadPng(!isPro);
+  };
+
+  const handleDownloadCleanHdPng = () => {
+    if (!isPro) {
+      if (!onConsumeExport()) return;
+    }
+    renderAndDownloadPng(false);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between text-xs text-[#6B5E5B]">
         <span>{t.tools.tech_card.subtitle}</span>
         <span className="font-mono-num font-medium text-[#8C3B4D] whitespace-nowrap">
-          {isPro ? t.unlimited : remainingUses > 0 ? `${remainingUses}/${getRuntimeFreeTrialLimit()} ${t.freeUsesLeft}` : t.proBadge}
+          {isPro ? t.unlimited : t.proBadge}
         </span>
       </div>
 
@@ -879,11 +906,11 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button
             type="button"
-            onClick={handleDownloadPng}
+            onClick={handleDownloadPreviewPng}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#8C3B4D] py-2.5 px-3 text-xs font-semibold text-white hover:bg-[#732F3E] transition-colors min-h-[44px]"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{t.techCard.downloadPng}</span>
+            <span>{isPro ? t.techCard.downloadPng : `${t.techCard.downloadPng} (Preview)`}</span>
           </button>
           <button
             type="button"
@@ -894,6 +921,17 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
             <span>{copied ? t.techCard.copied : t.techCard.copySummary}</span>
           </button>
         </div>
+
+        {!isPro && (
+          <button
+            type="button"
+            onClick={handleDownloadCleanHdPng}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#C5A267]/50 bg-[#FDFBF7] py-2.5 px-3 text-xs font-semibold text-[#8C3B4D] hover:border-[#8C3B4D] transition-colors min-h-[40px]"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download Clean HD PNG (No Watermark) · Pro</span>
+          </button>
+        )}
 
         {exportedPngUrl && (
           <div className="rounded-xl border border-[#E8E2E0] bg-white p-2.5 space-y-2">

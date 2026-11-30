@@ -9,6 +9,7 @@ import {
   isAdminEmail,
   listAdminUsers,
   loadSiteSettings,
+  resolveTrialDays,
   saveSiteSettings,
   sendMetaCapiPurchase,
   toPublicSiteSettings,
@@ -818,6 +819,59 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     return sendJson(res, 200, { user: publicUserView(user), paidPro: user.isPro });
   }
 
+  if (route === 'account/delete') {
+    if (method !== 'POST' && method !== 'DELETE') return sendJson(res, 405, { error: 'Method not allowed' });
+    if (!isSameOriginOrAjax(req)) {
+      return sendJson(res, 403, { error: 'Forbidden' });
+    }
+
+    const authRaw = req.headers.authorization;
+    const authHeader = Array.isArray(authRaw) ? authRaw[0] : authRaw;
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+    const sbUser = bearerToken ? await verifySupabaseAccessToken(bearerToken) : null;
+    const localUser = getAuthenticatedUser(req);
+    const actor = sbUser || (localUser ? { id: localUser.id, email: localUser.email } : null);
+
+    if (!actor) {
+      return sendJson(res, 401, { error: 'Authentication required.' });
+    }
+
+    const sbEnv = getSupabaseEnv();
+    if (sbUser) {
+      if (!sbEnv.adminConfigured) {
+        return sendJson(res, 503, {
+          error: 'Account deletion requires SUPABASE_SERVICE_ROLE_KEY configured on the server.',
+        });
+      }
+      try {
+        const delRes = await fetch(`${sbEnv.url}/auth/v1/admin/users/${encodeURIComponent(actor.id)}`, {
+          method: 'DELETE',
+          headers: {
+            apikey: sbEnv.serviceKey,
+            Authorization: `Bearer ${sbEnv.serviceKey}`,
+          },
+        });
+        if (!delRes.ok && delRes.status !== 404) {
+          return sendJson(res, 502, { error: 'Unable to delete account in Supabase right now.' });
+        }
+      } catch {
+        return sendJson(res, 502, { error: 'Unable to reach authentication service.' });
+      }
+    }
+
+    loadStore();
+    usersById.delete(actor.id);
+    usersByEmail.delete(actor.email.trim().toLowerCase());
+    saveStore();
+
+    res.setHeader('Set-Cookie', [
+      buildCookieString(SESSION_COOKIE_NAME, '', 0),
+      buildCookieString(PRO_RECEIPT_COOKIE_NAME, '', 0),
+    ]);
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (route === 'stripe/create-checkout-session') {
     if (method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' });
     if (!isSameOriginOrAjax(req)) {
@@ -838,10 +892,16 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     const validEmail = authUser?.email || (EMAIL_RE.test(rawEmail) ? rawEmail : undefined);
     const userId = authUser?.id || (typeof body.userId === 'string' ? body.userId.trim().slice(0, 64) : 'guest');
     const pricing = CURRENCY_AMOUNTS[rawCurrency] ?? CURRENCY_AMOUNTS.USD;
+    const trialDays = resolveTrialDays();
 
     try {
       const baseUrl = getSafeBaseUrl(req);
-      const rawPriceId = process.env.STRIPE_PRO_PRICE_ID?.trim() || '';
+      const rawPriceId = (
+        process.env[`STRIPE_PRICE_${rawCurrency}_MONTHLY`] ||
+        process.env.STRIPE_PRO_PRICE_ID ||
+        process.env.STRIPE_PRICE_PRO_MONTHLY ||
+        ''
+      ).trim();
       const priceId = rawPriceId.startsWith('price_') ? rawPriceId : '';
 
       const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = priceId
@@ -851,7 +911,7 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
               currency: pricing.currency,
               product_data: {
                 name: 'NailCraft Studio Pro',
-                description: 'Unlimited access to all 10 interactive nail studio tools & cloud wardrobe sync.',
+                description: 'Unlimited access to all 7 luxury beauty studios, HD Salon Cards & cloud wardrobe sync.',
               },
               unit_amount: pricing.unitAmount,
               recurring: { interval: 'month' },
@@ -871,6 +931,7 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
       const utmSource = typeof attr.utmSource === 'string' ? attr.utmSource.slice(0, 80) : '';
       const utmCampaign = typeof attr.utmCampaign === 'string' ? attr.utmCampaign.slice(0, 80) : '';
       const fbclid = typeof attr.fbclid === 'string' ? attr.fbclid.slice(0, 120) : '';
+      const marketingConsent = body.marketingConsent === true ? 'true' : 'false';
 
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
@@ -879,10 +940,12 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
         billing_address_collection: 'auto',
         customer_email: validEmail,
         line_items: [lineItem],
+        ...(trialDays > 0 ? { subscription_data: { trial_period_days: trialDays } } : {}),
         metadata: {
           userId,
           plan: 'pro_monthly',
           currency: rawCurrency,
+          marketingConsent,
           ...(utmSource ? { utmSource } : {}),
           ...(utmCampaign ? { utmCampaign } : {}),
           ...(fbclid ? { fbclid } : {}),
@@ -909,8 +972,16 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     }
 
     try {
-      const session = await stripe.checkout.sessions.retrieve(sessionId);
-      const active = session.payment_status === 'paid';
+      const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['subscription'] });
+      const subObj =
+        typeof session.subscription === 'object' && session.subscription
+          ? (session.subscription as Stripe.Subscription)
+          : null;
+      const subActive = subObj ? subObj.status === 'active' || subObj.status === 'trialing' : false;
+      const active =
+        session.payment_status === 'paid' ||
+        (session.status === 'complete' &&
+          (subActive || (session.mode === 'subscription' && session.payment_status === 'no_payment_required')));
 
       if (active) {
         const authUser = getAuthenticatedUser(req);
@@ -947,21 +1018,23 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
         );
 
         const sbEnvConf = getSupabaseEnv();
-        const fwdFor = req.headers['x-forwarded-for'];
-        const clientIp = (Array.isArray(fwdFor) ? fwdFor[0] : fwdFor)?.split(',')[0]?.trim();
-        const uaRaw = req.headers['user-agent'];
-        const userAgent = Array.isArray(uaRaw) ? uaRaw[0] : uaRaw;
-        await sendMetaCapiPurchase({
-          sbEnv: { url: sbEnvConf.url, serviceKey: sbEnvConf.serviceKey },
-          eventId: session.id,
-          email: sessionEmail || undefined,
-          currency: (session.currency || 'usd').toUpperCase(),
-          value: (session.amount_total || 499) / 100,
-          clientIp,
-          userAgent,
-          fbclid: session.metadata?.fbclid || undefined,
-          eventSourceUrl: getSafeBaseUrl(req),
-        });
+        if (session.metadata?.marketingConsent === 'true') {
+          const fwdFor = req.headers['x-forwarded-for'];
+          const clientIp = (Array.isArray(fwdFor) ? fwdFor[0] : fwdFor)?.split(',')[0]?.trim();
+          const uaRaw = req.headers['user-agent'];
+          const userAgent = Array.isArray(uaRaw) ? uaRaw[0] : uaRaw;
+          await sendMetaCapiPurchase({
+            sbEnv: { url: sbEnvConf.url, serviceKey: sbEnvConf.serviceKey },
+            eventId: session.id,
+            email: sessionEmail || undefined,
+            currency: (session.currency || 'usd').toUpperCase(),
+            value: (session.amount_total || 499) / 100,
+            clientIp,
+            userAgent,
+            fbclid: session.metadata?.fbclid || undefined,
+            eventSourceUrl: getSafeBaseUrl(req),
+          });
+        }
 
         if (cookiesToSet.length > 0) {
           res.setHeader('Set-Cookie', cookiesToSet);
@@ -1033,7 +1106,12 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
       if (event.type === 'checkout.session.completed') {
         const session = event.data.object as Stripe.Checkout.Session;
         const userId = session.metadata?.userId;
-        if (session.payment_status === 'paid') {
+        const isPaidOrTrial =
+          session.payment_status === 'paid' ||
+          (session.status === 'complete' &&
+            session.mode === 'subscription' &&
+            session.payment_status === 'no_payment_required');
+        if (isPaidOrTrial) {
           const target = userId ? getUserById(userId) : undefined;
           if (target) {
             target.isPro = true;
@@ -1049,14 +1127,16 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
             );
           }
           const sbEnvConf = getSupabaseEnv();
-          await sendMetaCapiPurchase({
-            sbEnv: { url: sbEnvConf.url, serviceKey: sbEnvConf.serviceKey },
-            eventId: session.id,
-            email: session.customer_details?.email || session.customer_email || undefined,
-            currency: (session.currency || 'usd').toUpperCase(),
-            value: (session.amount_total || 499) / 100,
-            fbclid: session.metadata?.fbclid || undefined,
-          });
+          if (session.metadata?.marketingConsent === 'true') {
+            await sendMetaCapiPurchase({
+              sbEnv: { url: sbEnvConf.url, serviceKey: sbEnvConf.serviceKey },
+              eventId: session.id,
+              email: session.customer_details?.email || session.customer_email || undefined,
+              currency: (session.currency || 'usd').toUpperCase(),
+              value: (session.amount_total || 499) / 100,
+              fbclid: session.metadata?.fbclid || undefined,
+            });
+          }
         }
       }
       return sendJson(res, 200, { received: true, type: event.type });

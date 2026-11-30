@@ -128,47 +128,11 @@ export interface SessionRestoreResult {
   paidPro: boolean;
 }
 
-async function syncStripeEntitlementWithServer(
-  sb: SupabaseClient | null,
-  params: { id: string; email?: string; accessToken?: string }
-): Promise<boolean> {
-  try {
-    const token = params.accessToken || memoryAuthToken;
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'XMLHttpRequest',
-    };
-    if (token) headers.Authorization = `Bearer ${token}`;
-
-    const res = await fetch('/api/stripe/sync-entitlement', {
-      method: 'POST',
-      credentials: 'include',
-      headers,
-      body: JSON.stringify({ userId: params.id, email: params.email }),
-    });
-    if (!res.ok) return false;
-    const data = await parseJsonResponse<{ isPro?: boolean; customerId?: string }>(res);
-    if (!data?.isPro) return false;
-
-    if (sb && params.id) {
-      await sb
-        .from('profiles')
-        .upsert(
-          {
-            id: params.id,
-            ...(params.email ? { email: params.email } : {}),
-            is_pro: true,
-            ...(data.customerId ? { stripe_customer_id: data.customerId } : {}),
-            subscription_status: 'active',
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'id' }
-        );
-    }
-    return true;
-  } catch {
-    return false;
-  }
+export interface VerifiedTestimonial {
+  id: string;
+  quote: string;
+  author: string;
+  role: string;
 }
 
 export const SupabaseService = {
@@ -189,14 +153,7 @@ export const SupabaseService = {
           .eq('id', user.id)
           .maybeSingle();
 
-        let isPro = Boolean(profile?.is_pro);
-        if (!isPro) {
-          isPro = await syncStripeEntitlementWithServer(sb, {
-            id: user.id,
-            email: user.email || '',
-            accessToken: data.session?.access_token,
-          });
-        }
+        const isPro = Boolean(profile?.is_pro);
 
         return {
           session: {
@@ -276,11 +233,12 @@ export const SupabaseService = {
         }
       }
 
-      await sb.from('profiles').upsert({
-        id: data.user.id,
-        email: cleanEmail,
-        display_name: cleanName || cleanEmail.split('@')[0],
-      });
+      await sb
+        .from('profiles')
+        .update({
+          display_name: cleanName || cleanEmail.split('@')[0],
+        })
+        .eq('id', data.user.id);
       return {
         session: {
           id: data.user.id,
@@ -339,14 +297,7 @@ export const SupabaseService = {
         .eq('id', data.user.id)
         .maybeSingle();
 
-      let isPro = Boolean(profile?.is_pro);
-      if (!isPro) {
-        isPro = await syncStripeEntitlementWithServer(sb, {
-          id: data.user.id,
-          email: cleanEmail,
-          accessToken: data.session?.access_token,
-        });
-      }
+      const isPro = Boolean(profile?.is_pro);
 
       return {
         session: {
@@ -400,28 +351,55 @@ export const SupabaseService = {
     }
   },
 
-  async syncVerifiedProStatus(
-    userId: string | undefined,
-    isPro: boolean,
-    stripeCustomerId?: string,
-    email?: string
-  ): Promise<void> {
-    const sb = await ensureSupabaseClient();
-    if (sb && userId) {
-      const { data: sessionData } = await sb.auth.getSession();
-      if (sessionData.session?.user?.id !== userId) return;
-      await sb.from('profiles').upsert(
-        {
-          id: userId,
-          ...(email ? { email: email.trim().toLowerCase() } : {}),
-          is_pro: isPro,
-          ...(stripeCustomerId ? { stripe_customer_id: stripeCustomerId } : {}),
-          subscription_status: isPro ? 'active' : 'free',
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'id' }
-      );
+  async deleteAccount(): Promise<{ ok: boolean; error?: string }> {
+    const token = await getActiveAccessToken();
+    const headers: Record<string, string> = {
+      'X-Requested-With': 'XMLHttpRequest',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
     }
+
+    try {
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+      });
+      const data = await parseJsonResponse<{ ok?: boolean; error?: string }>(res);
+      if (!res.ok || !data?.ok) {
+        return {
+          ok: false,
+          error: data?.error || `Unable to delete account (HTTP ${res.status}).`,
+        };
+      }
+    } catch {
+      return { ok: false, error: 'Unable to reach server to delete account.' };
+    }
+
+    memoryAuthToken = null;
+    if (typeof window !== 'undefined') {
+      const keysToClear = [
+        LEGACY_PRO_GUEST_KEY,
+        LOCAL_WARDROBE_KEY,
+        LOCAL_EVENTS_KEY,
+        LOCAL_PRESSON_KEY,
+        LOCAL_CUSTOM_CANVAS_KEY,
+        'nailcraft_beauty_profile_v1',
+        'nailcraft_lookbook_looks_v1',
+        'nailcraft_beauty_sessions_v1',
+        'nailcraft_signature_perfume_v1',
+        'nailcraft_reading_shelf_v1',
+      ];
+      for (const k of keysToClear) {
+        window.localStorage.removeItem(k);
+      }
+    }
+    const sb = await ensureSupabaseClient();
+    if (sb) {
+      await sb.auth.signOut();
+    }
+    return { ok: true };
   },
 
   subscribeAuthChanges(onChange: () => void): () => void {
@@ -444,20 +422,9 @@ export const SupabaseService = {
     };
   },
 
-  async syncFeatureUsage(userId: string | undefined, feature: ProFeatureKey, usesCount: number): Promise<void> {
-    const sb = await ensureSupabaseClient();
-    if (!sb || !userId) return;
-    const { data: sessionData } = await sb.auth.getSession();
-    if (sessionData.session?.user?.id !== userId) return;
-    await sb.from('feature_usage').upsert(
-      {
-        user_id: userId,
-        feature_key: feature,
-        uses_count: usesCount,
-        last_used_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,feature_key' }
-    );
+  async syncFeatureUsage(_userId: string | undefined, _feature: ProFeatureKey, _usesCount: number): Promise<void> {
+    // Client writes to public.feature_usage are revoked by 001_lock_entitlements.sql.
+    // Trial counts remain tracked locally until server-backed metering is configured.
   },
 
   async loadRemoteUsage(userId: string | undefined): Promise<Partial<FeatureUsageMap> | null> {
@@ -785,5 +752,57 @@ export const SupabaseService = {
     }
 
     return { canvases: next, cloudSynced: false };
+  },
+
+  async loadVerifiedTestimonials(): Promise<VerifiedTestimonial[]> {
+    const sb = await ensureSupabaseClient();
+    if (!sb) return [];
+    try {
+      const { data, error } = await sb
+        .from('testimonials')
+        .select('id, quote, author, role')
+        .eq('verified', true)
+        .order('created_at', { ascending: false })
+        .limit(6);
+      if (error || !Array.isArray(data)) return [];
+      return data
+        .filter((row) => row && typeof row.quote === 'string' && typeof row.author === 'string')
+        .map((row) => ({
+          id: String(row.id),
+          quote: String(row.quote),
+          author: String(row.author),
+          role: typeof row.role === 'string' ? row.role : '',
+        }));
+    } catch {
+      return [];
+    }
+  },
+
+  async submitLead(
+    email: string,
+    source: string,
+    marketingConsent: boolean
+  ): Promise<{ ok: boolean; error?: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Please enter a valid email address.' };
+    }
+
+    const sb = await ensureSupabaseClient();
+    if (sb) {
+      try {
+        const { error } = await sb.from('leads').insert({
+          email: cleanEmail,
+          source: source.trim() || 'press_on_guide',
+          marketing_consent: Boolean(marketingConsent),
+        });
+        if (error) {
+          return { ok: false, error: error.message };
+        }
+      } catch {
+        return { ok: false, error: 'Unable to save request right now.' };
+      }
+    }
+    return { ok: true };
   },
 };

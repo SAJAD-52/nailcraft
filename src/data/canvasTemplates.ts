@@ -1,7 +1,7 @@
-import handLightImg from '../assets/images/hand_light_studio_1795626181021.jpg';
-import handDeepImg from '../assets/images/hand_deep_studio_1795626180019.jpg';
-import footLightImg from '../assets/images/foot_light_studio_1795626181635.jpg';
-import footDeepImg from '../assets/images/foot_deep_studio_1795626181704.jpg';
+import handLightImg from '../assets/images/hand_light_studio_1795626181021-800.webp';
+import handDeepImg from '../assets/images/hand_deep_studio_1795626180019-800.webp';
+import footLightImg from '../assets/images/foot_light_studio_1795626181635-800.webp';
+import footDeepImg from '../assets/images/foot_deep_studio_1795626181704-800.webp';
 import { FingerId, NailAnchor, PhotoTransform, ToeId } from '../types/studio';
 
 export const DEFAULT_PHOTO_TRANSFORM: PhotoTransform = {

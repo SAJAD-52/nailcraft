@@ -25,6 +25,7 @@ import {
 import { BeautyCopy } from '../../i18n/beautyTranslations';
 import { RitualCopy } from '../../i18n/ritualTranslations';
 import { exportBeautyTechCardPng } from '../../services/beautyVaultService';
+import { track } from '../../services/track';
 import { JewelryMetal, LipFinish } from '../../types/studio';
 
 interface PerfumeStudioProps {
@@ -244,10 +245,7 @@ export const PerfumeStudio: React.FC<PerfumeStudioProps> = ({
   };
 
   const handleExportScentCard = () => {
-    if (!isPro) {
-      onRequirePro();
-      return;
-    }
+    track('ExportClicked', { feature: isPro ? 'perfume_card_hd' : 'perfume_card_preview' });
     exportBeautyTechCardPng({
       brandName,
       cardTitle: activeLocalized.name,
@@ -270,7 +268,11 @@ export const PerfumeStudio: React.FC<PerfumeStudioProps> = ({
       ],
       footerNote: activeLocalized.layeringTip,
       fileName: `scent-harmony-${activePerfume.id}.png`,
+      watermarked: !isPro,
     });
+    if (!isPro) {
+      onRequirePro();
+    }
   };
 
   const currentStepKey = QUIZ_STEPS[stepIdx];

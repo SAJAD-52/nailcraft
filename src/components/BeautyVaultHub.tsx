@@ -25,6 +25,7 @@ import {
   FREE_SESSIONS_LIMIT,
   getSessionsWithin24Hours,
 } from '../services/beautyVaultService';
+import { track } from '../services/track';
 import {
   BeautyProfile,
   BeautySessionItem,
@@ -185,10 +186,7 @@ export const BeautyVaultHub: React.FC<BeautyVaultHubProps> = ({
   };
 
   const handleExportCompleteCard = (look: LookbookItem) => {
-    if (!isPro) {
-      onRequirePro();
-      return;
-    }
+    track('ExportClicked', { feature: isPro ? 'lookbook_card_hd' : 'lookbook_card_preview' });
     const swatches: Array<{ label: string; hex: string }> = [];
     const rows: Array<{ label: string; value: string }> = [];
 
@@ -238,7 +236,11 @@ export const BeautyVaultHub: React.FC<BeautyVaultHubProps> = ({
       rows,
       footerNote: `${nailState.brandName} · ${copy.privacyBadge}`,
       fileName: `beauty-look-${look.occasion.toLowerCase()}.png`,
+      watermarked: !isPro,
     });
+    if (!isPro) {
+      onRequirePro();
+    }
   };
 
   const handleSaveProfileSubmit = async (e: React.FormEvent) => {

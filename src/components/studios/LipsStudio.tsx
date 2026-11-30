@@ -4,6 +4,7 @@ import { deriveMatchingLipShade, LIP_SHADE_CATALOG } from '../../data/beautyCata
 import { SKIN_TONES } from '../../data/catalog';
 import { BeautyCopy } from '../../i18n/beautyTranslations';
 import { exportBeautyTechCardPng } from '../../services/beautyVaultService';
+import { track } from '../../services/track';
 import { CroppedPhotoMap, CroppedZoneKey, LipFinish, LipsState, LipTemplateShape } from '../../types/studio';
 
 interface LipsStudioProps {
@@ -57,10 +58,7 @@ export const LipsStudio: React.FC<LipsStudioProps> = ({
   };
 
   const handleExportCard = () => {
-    if (!isPro) {
-      onRequirePro();
-      return;
-    }
+    track('ExportClicked', { feature: isPro ? 'lips_card_hd' : 'lips_card_preview' });
     exportBeautyTechCardPng({
       brandName,
       cardTitle: copy.lips.title,
@@ -78,7 +76,11 @@ export const LipsStudio: React.FC<LipsStudioProps> = ({
       ],
       footerNote: `${brandName} · ${copy.privacyBadge}`,
       fileName: `lips-card-${state.shadeId}.png`,
+      watermarked: !isPro,
     });
+    if (!isPro) {
+      onRequirePro();
+    }
   };
 
   // Lip SVG paths adapted by fullness template

@@ -1,5 +1,6 @@
 import { CurrencyCode } from '../types/studio';
 import { CURRENCIES } from '../utils/currency';
+import { ConsentPreferences, ConsentService } from './consentService';
 import { setRuntimeFreeTrialLimit } from './usageTracker';
 
 export interface AdAttribution {
@@ -22,6 +23,7 @@ export interface PublicSiteConfig {
   promoBannerEnabled?: boolean;
   promoBannerText?: string;
   freeTrialLimit?: number;
+  trialDays?: number;
   defaultBrandName?: string;
 }
 
@@ -63,6 +65,46 @@ let initializedGtmId = '';
 let initializedTiktokId = '';
 let initializedPinterestId = '';
 let customizeTracked = false;
+let consentDefaultsSet = false;
+let lastPublicConfig: PublicSiteConfig | null = null;
+
+function ensureGoogleConsentDefaults() {
+  if (typeof window === 'undefined' || consentDefaultsSet) return;
+  consentDefaultsSet = true;
+  window.dataLayer = window.dataLayer || [];
+  if (!window.gtag) {
+    window.gtag = function (...args: unknown[]) {
+      window.dataLayer?.push(args);
+    };
+  }
+  window.gtag('consent', 'default', {
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied',
+    analytics_storage: 'denied',
+    wait_for_update: 500,
+  });
+}
+
+function pushGoogleConsentUpdate(prefs: ConsentPreferences | null) {
+  if (typeof window === 'undefined') return;
+  ensureGoogleConsentDefaults();
+  const analyticsGranted = Boolean(prefs?.analytics);
+  const marketingGranted = Boolean(prefs?.marketing && !prefs?.doNotSell);
+  window.gtag?.('consent', 'update', {
+    ad_storage: marketingGranted ? 'granted' : 'denied',
+    ad_user_data: marketingGranted ? 'granted' : 'denied',
+    ad_personalization: marketingGranted ? 'granted' : 'denied',
+    analytics_storage: analyticsGranted ? 'granted' : 'denied',
+  });
+  if (window.fbq) {
+    try {
+      window.fbq('consent', marketingGranted ? 'grant' : 'revoke');
+    } catch {
+      // Ignore Meta consent call error
+    }
+  }
+}
 
 function readAttribution(): AdAttribution {
   if (typeof window === 'undefined') return {};
@@ -212,6 +254,7 @@ function injectPinterestTag(tagId: string) {
 }
 
 function fireFbq(eventName: string, params?: Record<string, unknown>, eventId?: string) {
+  if (!ConsentService.hasMarketingConsent()) return;
   if (typeof window === 'undefined' || typeof window.fbq !== 'function') return;
   try {
     if (eventId) {
@@ -227,6 +270,7 @@ function fireFbq(eventName: string, params?: Record<string, unknown>, eventId?: 
 }
 
 function fireGtag(eventName: string, params?: Record<string, unknown>) {
+  if (!ConsentService.hasAnalyticsConsent()) return;
   if (typeof window === 'undefined' || typeof window.gtag !== 'function') return;
   try {
     window.gtag('event', eventName, params || {});
@@ -236,6 +280,7 @@ function fireGtag(eventName: string, params?: Record<string, unknown>) {
 }
 
 function fireTiktok(eventName: string, params?: Record<string, unknown>) {
+  if (!ConsentService.hasMarketingConsent()) return;
   if (typeof window === 'undefined' || typeof window.ttq?.track !== 'function') return;
   try {
     window.ttq.track(eventName, params);
@@ -245,6 +290,7 @@ function fireTiktok(eventName: string, params?: Record<string, unknown>) {
 }
 
 function firePinterest(eventName: string, params?: Record<string, unknown>) {
+  if (!ConsentService.hasMarketingConsent()) return;
   if (typeof window === 'undefined' || typeof window.pintrk !== 'function') return;
   try {
     window.pintrk('track', eventName, params);
@@ -254,24 +300,52 @@ function firePinterest(eventName: string, params?: Record<string, unknown>) {
 }
 
 export const Analytics = {
+  updateConsent(prefs: ConsentPreferences): void {
+    pushGoogleConsentUpdate(prefs);
+    if (lastPublicConfig) {
+      this.applyPublicConfig(lastPublicConfig);
+    } else {
+      const buildPixel = ((import.meta.env.VITE_META_PIXEL_ID as string | undefined) || '').trim();
+      if (buildPixel && prefs.marketing && !prefs.doNotSell) {
+        injectMetaPixel(buildPixel);
+      }
+    }
+  },
+
   applyPublicConfig(cfg: PublicSiteConfig): void {
-    const buildPixel = ((import.meta.env.VITE_META_PIXEL_ID as string | undefined) || '').trim();
-    const effectiveMeta = (cfg.metaPixelId || buildPixel || '').trim();
-    if (effectiveMeta) injectMetaPixel(effectiveMeta);
-    if (cfg.ga4Id) injectGa4(cfg.ga4Id);
-    if (cfg.gtmId) injectGtm(cfg.gtmId);
-    if (cfg.tiktokPixelId) injectTiktokPixel(cfg.tiktokPixelId);
-    if (cfg.pinterestTagId) injectPinterestTag(cfg.pinterestTagId);
+    lastPublicConfig = cfg;
     if (typeof cfg.freeTrialLimit === 'number') {
       setRuntimeFreeTrialLimit(cfg.freeTrialLimit);
+    }
+
+    ensureGoogleConsentDefaults();
+    const prefs = ConsentService.read();
+    pushGoogleConsentUpdate(prefs);
+
+    if (ConsentService.hasAnalyticsConsent()) {
+      if (cfg.ga4Id) injectGa4(cfg.ga4Id);
+      if (cfg.gtmId) injectGtm(cfg.gtmId);
+    }
+
+    if (ConsentService.hasMarketingConsent()) {
+      const buildPixel = ((import.meta.env.VITE_META_PIXEL_ID as string | undefined) || '').trim();
+      const effectiveMeta = (cfg.metaPixelId || buildPixel || '').trim();
+      if (effectiveMeta) injectMetaPixel(effectiveMeta);
+      if (cfg.tiktokPixelId) injectTiktokPixel(cfg.tiktokPixelId);
+      if (cfg.pinterestTagId) injectPinterestTag(cfg.pinterestTagId);
     }
   },
 
   async init(): Promise<PublicSiteConfig | null> {
     captureAttributionFromUrl();
-    const buildPixel = ((import.meta.env.VITE_META_PIXEL_ID as string | undefined) || '').trim();
-    if (buildPixel) {
-      injectMetaPixel(buildPixel);
+    ensureGoogleConsentDefaults();
+    pushGoogleConsentUpdate(ConsentService.read());
+
+    if (ConsentService.hasMarketingConsent()) {
+      const buildPixel = ((import.meta.env.VITE_META_PIXEL_ID as string | undefined) || '').trim();
+      if (buildPixel) {
+        injectMetaPixel(buildPixel);
+      }
     }
     try {
       const res = await fetch('/api/config', { credentials: 'include' });
@@ -315,14 +389,16 @@ export const Analytics = {
 
   trackInitiateCheckout(currency: CurrencyCode): void {
     const cfg = CURRENCIES[currency] || CURRENCIES.USD;
+    const value = cfg.proNumeric;
+    const contentName = 'NailCraft Studio Pro Monthly';
     fireFbq('InitiateCheckout', {
-      value: cfg.proNumeric,
+      value,
       currency: cfg.code,
-      content_name: 'NailCraft Studio Pro Monthly',
+      content_name: contentName,
     });
-    fireGtag('begin_checkout', { value: cfg.proNumeric, currency: cfg.code });
-    fireTiktok('InitiateCheckout', { value: cfg.proNumeric, currency: cfg.code });
-    firePinterest('initiatecheckout', { value: cfg.proNumeric, currency: cfg.code });
+    fireGtag('begin_checkout', { value, currency: cfg.code });
+    fireTiktok('InitiateCheckout', { value, currency: cfg.code });
+    firePinterest('initiatecheckout', { value, currency: cfg.code });
   },
 
   trackPurchase(currency: CurrencyCode, sessionId?: string): void {
@@ -337,21 +413,23 @@ export const Analytics = {
       }
     }
     const cfg = CURRENCIES[currency] || CURRENCIES.USD;
+    const value = cfg.proNumeric;
+    const contentName = 'NailCraft Studio Pro Monthly';
     fireFbq(
       'Purchase',
       {
-        value: cfg.proNumeric,
+        value,
         currency: cfg.code,
-        content_name: 'NailCraft Studio Pro Monthly',
+        content_name: contentName,
       },
       sessionId
     );
     fireGtag('purchase', {
       transaction_id: sessionId,
-      value: cfg.proNumeric,
+      value,
       currency: cfg.code,
     });
-    fireTiktok('CompletePayment', { value: cfg.proNumeric, currency: cfg.code });
-    firePinterest('checkout', { value: cfg.proNumeric, currency: cfg.code, order_id: sessionId });
+    fireTiktok('CompletePayment', { value, currency: cfg.code });
+    firePinterest('checkout', { value, currency: cfg.code, order_id: sessionId });
   },
 };

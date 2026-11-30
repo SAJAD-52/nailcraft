@@ -16,6 +16,7 @@ interface AccountModalProps {
   onRegister: (displayName: string, email: string, password: string) => Promise<{ error?: string }>;
   onSignIn: (email: string, password: string) => Promise<{ error?: string }>;
   onSignOut: () => Promise<void>;
+  onDeleteAccount: () => Promise<{ ok: boolean; error?: string }>;
   onOpenUpgrade: () => void;
   onOpenAdmin?: () => void;
   t: TranslationDict;
@@ -32,6 +33,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onRegister,
   onSignIn,
   onSignOut,
+  onDeleteAccount,
   onOpenUpgrade,
   onOpenAdmin,
   t,
@@ -43,6 +45,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -153,6 +158,59 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <span>Admin Dashboard</span>
                 </button>
               )}
+
+              <div className="pt-2 border-t border-[#E8E2E0]">
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDelete(true);
+                      setDeleteError(null);
+                    }}
+                    className="text-xs font-medium text-[#8C3B4D] hover:underline"
+                  >
+                    Delete my account and data
+                  </button>
+                ) : (
+                  <div className="rounded-xl border border-[#8C3B4D]/35 bg-white p-3 space-y-2.5">
+                    <p className="text-xs text-[#1E1818] leading-relaxed">
+                      This permanently deletes your account, saved looks, Beauty ID, and scheduled sessions. This cannot be undone.
+                    </p>
+                    {deleteError && <p className="text-xs text-[#8C3B4D] font-medium">{deleteError}</p>}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={deleteBusy}
+                        onClick={async () => {
+                          setDeleteBusy(true);
+                          setDeleteError(null);
+                          const res = await onDeleteAccount();
+                          setDeleteBusy(false);
+                          if (!res.ok) {
+                            setDeleteError(res.error || 'Unable to delete account.');
+                          } else {
+                            setConfirmDelete(false);
+                          }
+                        }}
+                        className="rounded-lg bg-[#8C3B4D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#732F3E] disabled:opacity-60 min-h-[34px]"
+                      >
+                        {deleteBusy ? 'Deleting...' : 'Confirm permanent deletion'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleteBusy}
+                        onClick={() => {
+                          setConfirmDelete(false);
+                          setDeleteError(null);
+                        }}
+                        className="rounded-lg border border-[#E8E2E0] bg-[#FAF8F7] px-3 py-1.5 text-xs font-medium text-[#1E1818] min-h-[34px]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <div className="space-y-3">

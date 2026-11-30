@@ -26,6 +26,7 @@ export interface PublicSiteSettings {
   promoBannerEnabled: boolean;
   promoBannerText: string;
   freeTrialLimit: number;
+  trialDays: number;
   defaultBrandName: string;
 }
 
@@ -189,6 +190,14 @@ function maskSecret(secret: string): string {
   return `${secret.slice(0, 5)}••••${secret.slice(-4)}`;
 }
 
+export function resolveTrialDays(): number {
+  const raw = cleanEnvVal(process.env.STRIPE_TRIAL_DAYS);
+  if (!raw) return 7;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return 7;
+  return Math.max(0, Math.min(30, Math.floor(parsed)));
+}
+
 export function toPublicSiteSettings(s: SiteSettingsRecord): PublicSiteSettings {
   return {
     metaPixelId: s.metaPixelId,
@@ -199,6 +208,7 @@ export function toPublicSiteSettings(s: SiteSettingsRecord): PublicSiteSettings 
     promoBannerEnabled: Boolean(s.promoBannerEnabled && s.promoBannerText),
     promoBannerText: s.promoBannerText,
     freeTrialLimit: s.freeTrialLimit,
+    trialDays: resolveTrialDays(),
     defaultBrandName: s.defaultBrandName || 'NailCraft Studio',
   };
 }
