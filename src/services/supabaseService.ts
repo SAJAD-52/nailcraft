@@ -47,7 +47,7 @@ export function getSupabaseClient(): SupabaseClient | null {
   return client;
 }
 
-async function ensureSupabaseClient(): Promise<SupabaseClient | null> {
+export async function ensureSupabaseClient(): Promise<SupabaseClient | null> {
   if (runtimeConfigPromise) return runtimeConfigPromise;
 
   runtimeConfigPromise = (async () => {

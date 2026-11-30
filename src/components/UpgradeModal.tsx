@@ -7,6 +7,7 @@ import { CURRENCIES } from '../utils/currency';
 interface UpgradeModalProps {
   isOpen: boolean;
   triggeredFeature: ProFeatureKey | null;
+  customTriggerLabel?: string | null;
   currency: CurrencyCode;
   isLoading: boolean;
   checkoutSession: { url: string; sessionId: string } | null;
@@ -20,6 +21,7 @@ interface UpgradeModalProps {
 export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   isOpen,
   triggeredFeature,
+  customTriggerLabel,
   currency,
   isLoading,
   checkoutSession,
@@ -100,12 +102,18 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
             </button>
           </div>
 
-          {triggeredFeature && (
+          {(triggeredFeature || customTriggerLabel) && (
             <div className="rounded-xl bg-[#8C3B4D]/8 border border-[#8C3B4D]/25 px-3.5 py-2.5 text-xs text-[#8C3B4D] font-medium">
-              {t.tools[triggeredFeature].title} —{' '}
-              {triggeredFeature === 'tech_card'
-                ? t.upgradeModal.proOnlyExportHint
-                : t.upgradeModal.limitReachedNotice}
+              {triggeredFeature ? (
+                <>
+                  {t.tools[triggeredFeature].title} —{' '}
+                  {triggeredFeature === 'tech_card'
+                    ? t.upgradeModal.proOnlyExportHint
+                    : t.upgradeModal.limitReachedNotice}
+                </>
+              ) : (
+                customTriggerLabel
+              )}
             </div>
           )}
 

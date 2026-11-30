@@ -137,3 +137,148 @@ export interface UserSession {
   isPro: boolean;
   isDemo: boolean;
 }
+
+// -----------------------------------------------------------------------------
+// Beauty Harmony & Routine Planner (5-Studio Unified Architecture)
+// -----------------------------------------------------------------------------
+
+export type StudioDomainId = 'nails' | 'jewelry' | 'hair' | 'lips' | 'eyes';
+
+export type JewelryMetal = 'gold_18k' | 'silver_white_gold' | 'rose_gold';
+export type JewelryZone = 'hand_wrist' | 'neck' | 'ear';
+export type NecklaceLength = 'choker_35' | 'princess_45' | 'matinee_55';
+export type RingStyle = 'solitaire' | 'pave_band' | 'signet' | 'pearl_bypass' | 'double_stack';
+export type BraceletStyle = 'tennis' | 'oval_bangle' | 'pearl_chain' | 'minimal_cuff';
+export type NecklacePendant = 'solitaire_drop' | 'medallion' | 'baroque_pearl' | 'bar_pendant';
+export type EarringStyle = 'huggie_hoop' | 'diamond_stud' | 'sculpted_drop' | 'pearl_crawler';
+
+export interface JewelryOverlayTransform {
+  offsetX: number; // -80..80
+  offsetY: number; // -80..80
+  scale: number; // 0.6..1.5
+  rotation: number; // -35..35
+}
+
+export interface JewelryState {
+  zone: JewelryZone;
+  metal: JewelryMetal;
+  ringFinger: 'index' | 'middle' | 'ring' | 'pinky';
+  ringStyle: RingStyle;
+  showBracelet: boolean;
+  braceletStyle: BraceletStyle;
+  necklaceLength: NecklaceLength;
+  necklaceLayering: boolean;
+  necklacePendant: NecklacePendant;
+  earPrimary: EarringStyle;
+  earSecondPiercing: boolean;
+  earHelixCuff: boolean;
+  ringSizeEu: string;
+  wristCm: number;
+  transform: JewelryOverlayTransform;
+}
+
+export type HairColorMode = 'full' | 'balayage' | 'highlights_ombre' | 'root_touchup';
+export type HairTexture = 'straight' | 'wavy' | 'curly' | 'coily';
+
+export interface HairState {
+  texture: HairTexture;
+  mode: HairColorMode;
+  shadeId: string;
+  shadeHex: string;
+  shadeName: string;
+  warmCoolShift: number; // -50 (Cool/Ash) .. +50 (Warm/Golden)
+  shineIntensity: number; // 0..100
+  splitCompare: number; // 0..100 (% Before/After split slider)
+  naturalBaseHex: string;
+}
+
+export type LipFinish = 'matte' | 'satin' | 'gloss' | 'liner_combo';
+export type LipTemplateShape = 'classic' | 'full' | 'cupids_bow';
+
+export interface LipsState {
+  shadeId: string;
+  shadeName: string;
+  shadeHex: string;
+  finish: LipFinish;
+  linerHex: string;
+  linerDepth: number; // 0..100
+  lipShape: LipTemplateShape;
+  matchedWithNails: boolean;
+}
+
+export type EyeStudioTab = 'lenses' | 'sunglasses';
+export type SunglassesShape = 'cat_eye' | 'oversized' | 'aviator' | 'rectangular' | 'round' | 'wayfarer';
+export type SunglassesMaterial = 'black' | 'tortoiseshell' | 'gold_wire' | 'silver';
+export type SunglassesLensTint = 'gradient_brown' | 'smoke_grey' | 'rose' | 'emerald';
+
+export interface EyeState {
+  activeTab: EyeStudioTab;
+  naturalIrisHex: string;
+  lensShadeId: string;
+  lensShadeName: string;
+  lensHex: string;
+  lensOpacity: number; // 20..95
+  sunglassesShape: SunglassesShape;
+  sunglassesMaterial: SunglassesMaterial;
+  sunglassesTint: SunglassesLensTint;
+  sunglassesTintOpacity: number; // 35..95
+  sunglassesTransform: JewelryOverlayTransform;
+}
+
+export type CroppedZoneKey = 'neck' | 'ear' | 'hair' | 'lips' | 'eyes';
+
+export type CroppedPhotoMap = Partial<Record<CroppedZoneKey, string>>;
+
+export type SkinUndertone =
+  | 'cool_fair'
+  | 'neutral_fair'
+  | 'warm_light'
+  | 'warm_medium'
+  | 'olive_tan'
+  | 'deep_espresso';
+
+export interface BeautyProfile {
+  skinUndertone: SkinUndertone;
+  preferredMetal: JewelryMetal;
+  naturalEyeColor: string;
+  hairTone: string;
+  hairTexture: HairTexture;
+  ringSizeEu: string;
+  wristCm: number;
+  croppedPhotos: CroppedPhotoMap;
+  updatedAt?: string;
+}
+
+export type LookOccasion = 'Daily' | 'Work' | 'Wedding' | 'Evening';
+export type LookScopeType = 'complete' | StudioDomainId;
+
+export interface LookbookItem {
+  id: string;
+  title: string;
+  occasion: LookOccasion;
+  lookType: LookScopeType;
+  nailsPayload?: StudioState;
+  jewelryPayload?: JewelryState;
+  hairPayload?: HairState;
+  lipsPayload?: LipsState;
+  eyesPayload?: EyeState;
+  notes?: string;
+  createdAt: string;
+}
+
+export type SessionCategory = 'nails' | 'makeup' | 'hair' | 'skincare';
+export type SessionRecurrence = 'once' | 'biweekly' | 'monthly';
+
+export interface BeautySessionItem {
+  id: string;
+  title: string;
+  category: SessionCategory;
+  sessionDatetime: string; // ISO string
+  recurrence: SessionRecurrence;
+  linkedLookId?: string | null;
+  salonName?: string;
+  notes?: string;
+  reminder24hEnabled: boolean;
+  createdAt: string;
+}
+

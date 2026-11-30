@@ -1,24 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BellRing,
+  BookmarkCheck,
   CalendarClock,
   ChevronDown,
   ChevronUp,
   Clock,
   Crown,
+  Eye,
   Footprints,
+  Gem,
   Globe,
   Layers,
   LayoutGrid,
   Palette,
   Receipt,
   Ruler,
+  Scissors,
   ShieldCheck,
+  Smile,
   Sparkles,
   User,
   Wand2,
+  X,
 } from 'lucide-react';
 import { AccountModal } from './components/AccountModal';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
+import { BeautyVaultHub } from './components/BeautyVaultHub';
 import { CustomPhotoModal } from './components/CustomPhotoModal';
 import { LandingPage } from './components/LandingPage';
 import { NailCanvas } from './components/NailCanvas';
@@ -29,22 +37,51 @@ import { BrandShadesPanel, FinishMixerPanel } from './components/panels/FinishAn
 import { ManiPediPanel, PressOnSizerPanel } from './components/panels/ManiPediAndPressOnPanels';
 import { MoodboardPanel, TechCardPanel } from './components/panels/MoodboardAndTechCardPanels';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { CroppedPhotoModal } from './components/studios/CroppedPhotoModal';
+import { EyeStudio } from './components/studios/EyeStudio';
+import { HairStudio } from './components/studios/HairStudio';
+import { JewelryStudio } from './components/studios/JewelryStudio';
+import { LipsStudio } from './components/studios/LipsStudio';
 import { UpgradeModal } from './components/UpgradeModal';
+import {
+  DEFAULT_BEAUTY_PROFILE,
+  INITIAL_EYE_STATE,
+  INITIAL_HAIR_STATE,
+  INITIAL_JEWELRY_STATE,
+  INITIAL_LIPS_STATE,
+  SKIN_UNDERTONE_TO_TONE_ID,
+} from './data/beautyCatalogs';
 import { DEFAULT_NAIL } from './data/catalog';
+import { BEAUTY_TRANSLATIONS } from './i18n/beautyTranslations';
 import { LANDING_TRANSLATIONS } from './i18n/landingTranslations';
 import { LANGUAGE_META, TRANSLATIONS } from './i18n/translations';
 import { ADMIN_EMAIL, isAdminAccount, PublicSiteSettings } from './services/adminService';
 import { Analytics } from './services/analytics';
+import {
+  BeautyVaultService,
+  FREE_LOOKBOOK_LIMIT,
+  FREE_SESSIONS_LIMIT,
+  getSessionsWithin24Hours,
+} from './services/beautyVaultService';
 import { StripeService } from './services/stripeService';
 import { DEFAULT_PRESSON_PROFILE, SupabaseService } from './services/supabaseService';
 import { FeatureUsageMap, getFeatureLimit, UsageTracker } from './services/usageTracker';
 import {
+  BeautyProfile,
+  BeautySessionItem,
   BrandShade,
+  CroppedZoneKey,
   CurrencyCode,
   CustomCanvasTemplate,
+  EyeState,
   FingerId,
   FinishType,
+  HairState,
+  JewelryState,
   LanguageCode,
+  LipsState,
+  LookbookItem,
+  LookOccasion,
   MoodboardPreset,
   NailDesign,
   NailEventItem,
@@ -53,6 +90,7 @@ import {
   PressOnProfile,
   ProFeatureKey,
   SavedDesign,
+  StudioDomainId,
   StudioState,
   StudioToolId,
   ToeId,
@@ -111,21 +149,42 @@ const TOOL_ITEMS: ToolNavItem[] = [
   { id: 'wardrobe_countdown', isPro: true, icon: CalendarClock },
 ];
 
+const DOMAIN_ITEMS: Array<{
+  id: StudioDomainId;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'nails', icon: Palette },
+  { id: 'jewelry', icon: Gem },
+  { id: 'hair', icon: Scissors },
+  { id: 'lips', icon: Smile },
+  { id: 'eyes', icon: Eye },
+];
+
 export default function App() {
   const defaults = useMemo(() => detectLocaleDefaults(), []);
   const [language, setLanguage] = useState<LanguageCode>(defaults.language);
   const [currency, setCurrency] = useState<CurrencyCode>(defaults.currency);
 
-  const [view, setView] = useState<'landing' | 'studio'>(() => {
+  const [view, setView] = useState<'landing' | 'studio' | 'vault'>(() => {
     if (typeof window === 'undefined') return 'landing';
     const q = new URLSearchParams(window.location.search);
+    if (q.get('vault') === '1') return 'vault';
     if (q.get('checkout') === 'success' || q.get('studio') === '1' || q.get('tool')) {
       return 'studio';
     }
     return 'landing';
   });
 
+  const [activeDomain, setActiveDomain] = useState<StudioDomainId>('nails');
+  const [vaultInitialTab, setVaultInitialTab] = useState<'lookbook' | 'beautyId' | 'planner'>('lookbook');
+  const [vaultPrefillSessionTitle, setVaultPrefillSessionTitle] = useState<string>('');
+
   const [studio, setStudio] = useState<StudioState>(() => createInitialStudioState());
+  const [jewelryState, setJewelryState] = useState<JewelryState>(() => ({ ...INITIAL_JEWELRY_STATE }));
+  const [hairState, setHairState] = useState<HairState>(() => ({ ...INITIAL_HAIR_STATE }));
+  const [lipsState, setLipsState] = useState<LipsState>(() => ({ ...INITIAL_LIPS_STATE }));
+  const [eyeState, setEyeState] = useState<EyeState>(() => ({ ...INITIAL_EYE_STATE }));
+
   const [activeTool, setActiveTool] = useState<StudioToolId>('basic_studio');
   const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
 
@@ -138,6 +197,7 @@ export default function App() {
 
   const [upgradeModalOpen, setUpgradeModalOpen] = useState<boolean>(false);
   const [triggeredFeature, setTriggeredFeature] = useState<ProFeatureKey | null>(null);
+  const [customTriggerLabel, setCustomTriggerLabel] = useState<string | null>(null);
   const [accountModalOpen, setAccountModalOpen] = useState<boolean>(false);
   const [adminModalOpen, setAdminModalOpen] = useState<boolean>(false);
   const [promoBanner, setPromoBanner] = useState<{ enabled: boolean; text: string }>({
@@ -149,14 +209,25 @@ export default function App() {
   const [events, setEvents] = useState<NailEventItem[]>([]);
   const [pressOnProfile, setPressOnProfile] = useState<PressOnProfile>(DEFAULT_PRESSON_PROFILE);
   const [customCanvases, setCustomCanvases] = useState<UserCustomCanvases>({});
+  const [beautyProfile, setBeautyProfile] = useState<BeautyProfile>(() => ({
+    ...DEFAULT_BEAUTY_PROFILE,
+    croppedPhotos: {},
+  }));
+  const [lookbook, setLookbook] = useState<LookbookItem[]>([]);
+  const [beautySessions, setBeautySessions] = useState<BeautySessionItem[]>([]);
+  const [dismissed24hBanner, setDismissed24hBanner] = useState<boolean>(false);
+
   const [photoModalOpen, setPhotoModalOpen] = useState<boolean>(false);
   const [photoModalKind, setPhotoModalKind] = useState<'hand' | 'foot'>('hand');
+  const [croppedModalZone, setCroppedModalZone] = useState<CroppedZoneKey | null>(null);
   const [techCardSourceId, setTechCardSourceId] = useState<string>('live');
 
   const sheetDragStartY = useRef<number | null>(null);
+  const notified24hIdsRef = useRef<Set<string>>(new Set());
   const isAdminUser = isAdminAccount(session?.email);
 
   const t = TRANSLATIONS[language];
+  const beautyCopy = BEAUTY_TRANSLATIONS[language];
   const landingCopy = LANDING_TRANSLATIONS[language];
   const dir = LANGUAGE_META[language].dir;
 
@@ -229,19 +300,39 @@ export default function App() {
       }
 
       const uid = currSession?.id;
-      const [designs, evs, pressOn, remoteUsage, loadedCanvases] = await Promise.all([
-        SupabaseService.loadSavedDesigns(uid),
-        SupabaseService.loadEvents(uid),
-        SupabaseService.loadPressOnProfile(uid),
-        SupabaseService.loadRemoteUsage(uid),
-        SupabaseService.loadCustomCanvases(uid),
-      ]);
+      const [designs, evs, pressOn, remoteUsage, loadedCanvases, loadedProfile, loadedLookbook, loadedSessions] =
+        await Promise.all([
+          SupabaseService.loadSavedDesigns(uid),
+          SupabaseService.loadEvents(uid),
+          SupabaseService.loadPressOnProfile(uid),
+          SupabaseService.loadRemoteUsage(uid),
+          SupabaseService.loadCustomCanvases(uid),
+          BeautyVaultService.loadBeautyProfile(uid),
+          BeautyVaultService.loadLookbook(uid),
+          BeautyVaultService.loadBeautySessions(uid),
+        ]);
 
       if (!mounted) return;
       setSavedDesigns(designs);
       setEvents(evs);
       setPressOnProfile(pressOn);
       setCustomCanvases(loadedCanvases);
+      setBeautyProfile(loadedProfile);
+      setLookbook(loadedLookbook);
+      setBeautySessions(loadedSessions);
+      if (loadedProfile.updatedAt) {
+        setStudio((prev) => ({
+          ...prev,
+          skinToneId: SKIN_UNDERTONE_TO_TONE_ID[loadedProfile.skinUndertone] || prev.skinToneId,
+        }));
+        setJewelryState((prev) => ({
+          ...prev,
+          metal: loadedProfile.preferredMetal,
+          ringSizeEu: loadedProfile.ringSizeEu,
+          wristCm: loadedProfile.wristCm,
+        }));
+        setHairState((prev) => ({ ...prev, texture: loadedProfile.hairTexture }));
+      }
       if (remoteUsage) {
         setUsage((prev) => {
           const merged = { ...prev, ...remoteUsage };
@@ -260,6 +351,29 @@ export default function App() {
       unsubscribeAuth();
     };
   }, []);
+
+  // Urgent sessions within the next 24 hours + smart browser notification
+  const urgent24hSessions = useMemo(() => getSessionsWithin24Hours(beautySessions), [beautySessions]);
+
+  useEffect(() => {
+    if (urgent24hSessions.length === 0) return;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+
+    for (const item of urgent24hSessions) {
+      if (!notified24hIdsRef.current.has(item.id)) {
+        notified24hIdsRef.current.add(item.id);
+        try {
+          new Notification(beautyCopy.vault.planner.urgentBannerTitle, {
+            body: `${item.title} · ${new Date(item.sessionDatetime).toLocaleString()}`,
+          });
+        } catch {
+          // Ignore browser Notification runtime restrictions
+        }
+        break;
+      }
+    }
+  }, [urgent24hSessions, beautyCopy.vault.planner.urgentBannerTitle]);
 
   // Active nail design reference based on selected finger
   const activeDesign: NailDesign = useMemo(() => {
@@ -309,12 +423,14 @@ export default function App() {
       const remaining = UsageTracker.getRemainingUses(usage, toolId as ProFeatureKey, isPro);
       if (remaining <= 0) {
         Analytics.trackPaywallView(toolId);
+        setCustomTriggerLabel(null);
         setTriggeredFeature(toolId as ProFeatureKey);
         setUpgradeModalOpen(true);
         return;
       }
     }
     setView('studio');
+    setActiveDomain('nails');
     setActiveTool(toolId);
     if (toolId === 'mani_pedi') {
       setStudio((prev) => ({ ...prev, activeCanvas: 'split' }));
@@ -325,6 +441,33 @@ export default function App() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     }
+  };
+
+  const handleSelectDomain = (domain: StudioDomainId) => {
+    triggerTactile(6);
+    setActiveDomain(domain);
+    setView('studio');
+    setMobileSheetOpen(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleOpenVault = (tab: 'lookbook' | 'beautyId' | 'planner' = 'lookbook', prefillTitle = '') => {
+    triggerTactile(6);
+    setVaultInitialTab(tab);
+    setVaultPrefillSessionTitle(prefillTitle);
+    setView('vault');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const openProGateReason = (reason: string) => {
+    Analytics.trackPaywallView('beauty_vault');
+    setTriggeredFeature(null);
+    setCustomTriggerLabel(reason);
+    setUpgradeModalOpen(true);
   };
 
   const handleEnterStudioFromLanding = (
@@ -528,16 +671,36 @@ export default function App() {
   const syncUserSessionData = async (nextSession: UserSession) => {
     setSession(nextSession);
     setIsPro(nextSession.isPro);
-    const [designs, evs, pressOn, loadedCanvases] = await Promise.all([
-      SupabaseService.loadSavedDesigns(nextSession.id),
-      SupabaseService.loadEvents(nextSession.id),
-      SupabaseService.loadPressOnProfile(nextSession.id),
-      SupabaseService.loadCustomCanvases(nextSession.id),
-    ]);
+    const [designs, evs, pressOn, loadedCanvases, loadedProfile, loadedLookbook, loadedSessions] =
+      await Promise.all([
+        SupabaseService.loadSavedDesigns(nextSession.id),
+        SupabaseService.loadEvents(nextSession.id),
+        SupabaseService.loadPressOnProfile(nextSession.id),
+        SupabaseService.loadCustomCanvases(nextSession.id),
+        BeautyVaultService.loadBeautyProfile(nextSession.id),
+        BeautyVaultService.loadLookbook(nextSession.id),
+        BeautyVaultService.loadBeautySessions(nextSession.id),
+      ]);
     setSavedDesigns(designs);
     setEvents(evs);
     setPressOnProfile(pressOn);
     setCustomCanvases(loadedCanvases);
+    setBeautyProfile(loadedProfile);
+    setLookbook(loadedLookbook);
+    setBeautySessions(loadedSessions);
+    if (loadedProfile.updatedAt) {
+      setStudio((prev) => ({
+        ...prev,
+        skinToneId: SKIN_UNDERTONE_TO_TONE_ID[loadedProfile.skinUndertone] || prev.skinToneId,
+      }));
+      setJewelryState((prev) => ({
+        ...prev,
+        metal: loadedProfile.preferredMetal,
+        ringSizeEu: loadedProfile.ringSizeEu,
+        wristCm: loadedProfile.wristCm,
+      }));
+      setHairState((prev) => ({ ...prev, texture: loadedProfile.hairTexture }));
+    }
   };
 
   const handleRegister = async (displayName: string, email: string, password: string) => {
@@ -570,7 +733,115 @@ export default function App() {
     setSession(null);
     setIsPro(false);
     setAdminModalOpen(false);
+    setBeautyProfile({ ...DEFAULT_BEAUTY_PROFILE, croppedPhotos: {} });
+    setLookbook([]);
+    setBeautySessions([]);
+    setSavedDesigns([]);
+    setEvents([]);
+    setPressOnProfile(DEFAULT_PRESSON_PROFILE);
+    setCustomCanvases({});
     await SupabaseService.signOut();
+  };
+
+  // Beauty Vault & Cropped Photo Handlers
+  const handleSaveBeautyProfile = async (next: BeautyProfile) => {
+    const res = await BeautyVaultService.saveBeautyProfile(next, session?.id);
+    setBeautyProfile(res.profile);
+    setStudio((prev) => ({
+      ...prev,
+      skinToneId: SKIN_UNDERTONE_TO_TONE_ID[res.profile.skinUndertone] || prev.skinToneId,
+    }));
+    setJewelryState((prev) => ({
+      ...prev,
+      metal: res.profile.preferredMetal,
+      ringSizeEu: res.profile.ringSizeEu,
+      wristCm: res.profile.wristCm,
+    }));
+    setHairState((prev) => ({ ...prev, texture: res.profile.hairTexture }));
+  };
+
+  const handleSaveCroppedPhoto = async (zone: CroppedZoneKey, dataUrl: string) => {
+    const next: BeautyProfile = {
+      ...beautyProfile,
+      croppedPhotos: { ...beautyProfile.croppedPhotos, [zone]: dataUrl },
+    };
+    const res = await BeautyVaultService.saveBeautyProfile(next, session?.id);
+    setBeautyProfile(res.profile);
+  };
+
+  const handleRemoveCroppedPhoto = async (zone: CroppedZoneKey) => {
+    const nextPhotos = { ...beautyProfile.croppedPhotos };
+    delete nextPhotos[zone];
+    const next: BeautyProfile = { ...beautyProfile, croppedPhotos: nextPhotos };
+    const res = await BeautyVaultService.saveBeautyProfile(next, session?.id);
+    setBeautyProfile(res.profile);
+  };
+
+  const handleSaveLookbookItem = async (params: {
+    title: string;
+    occasion: LookOccasion;
+    scope: 'complete' | 'current';
+  }) => {
+    if (!isPro && lookbook.length >= FREE_LOOKBOOK_LIMIT) {
+      openProGateReason(beautyCopy.vault.lookbook.freeQuotaNote);
+      return;
+    }
+    const item: LookbookItem = {
+      id: createUuid(),
+      title: params.title,
+      occasion: params.occasion,
+      lookType: params.scope === 'complete' ? 'complete' : activeDomain,
+      nailsPayload: params.scope === 'complete' || activeDomain === 'nails' ? studio : undefined,
+      jewelryPayload: params.scope === 'complete' || activeDomain === 'jewelry' ? jewelryState : undefined,
+      hairPayload: params.scope === 'complete' || activeDomain === 'hair' ? hairState : undefined,
+      lipsPayload: params.scope === 'complete' || activeDomain === 'lips' ? lipsState : undefined,
+      eyesPayload: params.scope === 'complete' || activeDomain === 'eyes' ? eyeState : undefined,
+      notes: '',
+      createdAt: new Date().toISOString(),
+    };
+    const next = await BeautyVaultService.saveLookbookItem(item, session?.id);
+    setLookbook(next);
+  };
+
+  const handleLoadLook = (look: LookbookItem) => {
+    if (look.nailsPayload) setStudio(look.nailsPayload);
+    if (look.jewelryPayload) setJewelryState(look.jewelryPayload);
+    if (look.hairPayload) setHairState(look.hairPayload);
+    if (look.lipsPayload) setLipsState(look.lipsPayload);
+    if (look.eyesPayload) setEyeState(look.eyesPayload);
+    setActiveDomain(look.lookType === 'complete' ? 'nails' : look.lookType);
+    setView('studio');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleDeleteLookbookItem = async (id: string) => {
+    const next = await BeautyVaultService.deleteLookbookItem(id, session?.id);
+    setLookbook(next);
+  };
+
+  const handleAddBeautySession = async (item: Omit<BeautySessionItem, 'id' | 'createdAt'>) => {
+    if (!isPro && beautySessions.length >= FREE_SESSIONS_LIMIT) {
+      openProGateReason(beautyCopy.vault.planner.freeSessionQuotaNote);
+      return;
+    }
+    if (!isPro && item.recurrence !== 'once') {
+      openProGateReason(beautyCopy.vault.planner.proRecurrenceHint);
+      return;
+    }
+    const full: BeautySessionItem = {
+      ...item,
+      id: createUuid(),
+      createdAt: new Date().toISOString(),
+    };
+    const next = await BeautyVaultService.saveBeautySession(full, session?.id);
+    setBeautySessions(next);
+  };
+
+  const handleDeleteBeautySession = async (id: string) => {
+    const next = await BeautyVaultService.deleteBeautySession(id, session?.id);
+    setBeautySessions(next);
   };
 
   const handleAdminSettingsApplied = (next: PublicSiteSettings) => {
@@ -785,9 +1056,9 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => handleSelectTool('basic_studio', false)}
+              onClick={() => handleSelectDomain(activeDomain)}
               className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
-                view === 'studio' && activeTool !== 'wardrobe_countdown' && !upgradeModalOpen && !accountModalOpen
+                view === 'studio' && !upgradeModalOpen && !accountModalOpen
                   ? 'text-[#1E1818] after:scale-x-100'
                   : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
               }`}
@@ -796,19 +1067,25 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => handleSelectTool('wardrobe_countdown', false)}
-              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
-                view === 'studio' && activeTool === 'wardrobe_countdown' && !upgradeModalOpen && !accountModalOpen
+              onClick={() => handleOpenVault('lookbook')}
+              className={`relative py-2 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
+                view === 'vault' && !upgradeModalOpen && !accountModalOpen
                   ? 'text-[#1E1818] after:scale-x-100'
                   : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
               }`}
             >
-              {t.navWardrobe}
+              <span>{beautyCopy.navVault}</span>
+              {urgent24hSessions.length > 0 && (
+                <span className="font-mono-num text-[10px] font-semibold text-[#8C3B4D]">
+                  ({urgent24hSessions.length})
+                </span>
+              )}
             </button>
             <button
               type="button"
               onClick={() => {
                 setTriggeredFeature(null);
+                setCustomTriggerLabel(null);
                 setUpgradeModalOpen(true);
               }}
               className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
@@ -841,6 +1118,7 @@ export default function App() {
                   setAccountModalOpen(true);
                 } else {
                   setTriggeredFeature(null);
+                  setCustomTriggerLabel(null);
                   setUpgradeModalOpen(true);
                 }
               }}
@@ -861,6 +1139,7 @@ export default function App() {
             type="button"
             onClick={() => {
               setTriggeredFeature(null);
+              setCustomTriggerLabel(null);
               setUpgradeModalOpen(true);
             }}
             className="w-full bg-[#1E1818] text-[#FAF8F7] px-4 py-1.5 text-center text-[11px] font-medium hover:bg-[#2B2323] transition-colors"
@@ -868,12 +1147,41 @@ export default function App() {
             {promoBanner.text} · <span className="text-[#E3C58E] font-semibold">{priceFormatted}</span>
           </button>
         )}
+
+        {/* Global 24-Hour Urgent Session Reminder Bar */}
+        {urgent24hSessions.length > 0 && !dismissed24hBanner && view !== 'vault' && (
+          <div className="w-full bg-[#8C3B4D] text-white px-4 py-1.5 flex items-center justify-center gap-3 text-[11px]">
+            <button
+              type="button"
+              onClick={() => handleOpenVault('planner')}
+              className="inline-flex items-center gap-2 font-medium hover:underline"
+            >
+              <BellRing className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {beautyCopy.vault.planner.urgentBannerTitle}: {urgent24hSessions[0].title} (
+                {new Date(urgent24hSessions[0].sessionDatetime).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+                )
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissed24hBanner(true)}
+              aria-label="Dismiss reminder"
+              className="p-0.5 text-white/80 hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Utility Strip (Language, Currency, Install, Admin shortcut) */}
       <div className="max-w-[1440px] w-full mx-auto px-4 lg:px-8 pt-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3 text-xs text-[#6B5E5B]">
-          {view === 'studio' && (
+          {view !== 'landing' && (
             <button
               type="button"
               onClick={() => setView('landing')}
@@ -931,6 +1239,20 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => handleOpenVault('lookbook')}
+            aria-label={beautyCopy.navVault}
+            className={`lg:hidden inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold min-h-[38px] ${
+              view === 'vault'
+                ? 'border-[#8C3B4D] bg-[#8C3B4D] text-white'
+                : 'border-[#E8E2E0] bg-white text-[#1E1818]'
+            }`}
+          >
+            <BookmarkCheck className="w-3.5 h-3.5" />
+            <span className="hidden xs:inline">{beautyCopy.navVault}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAccountModalOpen(true)}
             aria-label={t.navAccount}
             className="lg:hidden inline-flex items-center justify-center rounded-xl border border-[#E8E2E0] bg-white p-2 text-[#1E1818] min-h-[38px] min-w-[38px]"
@@ -949,26 +1271,101 @@ export default function App() {
           dir={dir}
           t={t}
           onEnterStudio={handleEnterStudioFromLanding}
+          onSelectDomain={handleSelectDomain}
+          onOpenVault={(tab) => handleOpenVault(tab || 'lookbook')}
           onOpenCustomPhoto={() => {
+            setActiveDomain('nails');
             setView('studio');
             setPhotoModalKind('hand');
             setPhotoModalOpen(true);
           }}
           onOpenPricing={() => {
             setTriggeredFeature(null);
+            setCustomTriggerLabel(null);
             setUpgradeModalOpen(true);
           }}
           onOpenAccount={() => setAccountModalOpen(true)}
         />
+      ) : view === 'vault' ? (
+        <main className="flex-1 pb-12">
+          <BeautyVaultHub
+            key={`${vaultInitialTab}:${vaultPrefillSessionTitle}`}
+            initialTab={vaultInitialTab}
+            prefillSessionTitle={vaultPrefillSessionTitle}
+            session={session}
+            isPro={isPro}
+            activeDomain={activeDomain}
+            nailState={studio}
+            jewelryState={jewelryState}
+            hairState={hairState}
+            lipsState={lipsState}
+            eyeState={eyeState}
+            beautyProfile={beautyProfile}
+            pressOnProfile={pressOnProfile}
+            lookbook={lookbook}
+            sessions={beautySessions}
+            copy={beautyCopy}
+            t={t}
+            onOpenAccount={() => setAccountModalOpen(true)}
+            onRequirePro={() => openProGateReason(beautyCopy.proExportHint)}
+            onSaveBeautyProfile={handleSaveBeautyProfile}
+            onSaveLook={handleSaveLookbookItem}
+            onLoadLook={handleLoadLook}
+            onDeleteLook={handleDeleteLookbookItem}
+            onAddSession={handleAddBeautySession}
+            onDeleteSession={handleDeleteBeautySession}
+            onOpenPressOnSizer={() => handleSelectTool('press_on_sizer', true)}
+          />
+        </main>
       ) : (
       <>
-      {/* Main Studio Workspace */}
+      {/* Main 5-Studio Workspace */}
       <main
-        className={`flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-2.5 lg:py-5 flex flex-col ${
-          mobileSheetOpen ? 'pb-[390px] lg:pb-8' : 'pb-24 lg:pb-8'
+        className={`flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-2.5 lg:py-5 flex flex-col gap-4 ${
+          activeDomain === 'nails'
+            ? mobileSheetOpen
+              ? 'pb-[390px] lg:pb-8'
+              : 'pb-28 lg:pb-8'
+            : 'pb-24 lg:pb-10'
         }`}
       >
-        {/* Desktop Split-Screen Layout / Mobile Canvas First */}
+        {/* Unified 5-Studio Switcher Strip */}
+        <div className="flex items-center justify-between gap-3 overflow-x-auto studio-scroll pb-1">
+          <div className="inline-flex items-center gap-1.5 p-1 rounded-2xl border border-[#E5DDDB] bg-white shrink-0">
+            {DOMAIN_ITEMS.map((dom) => {
+              const Icon = dom.icon;
+              const isActive = activeDomain === dom.id;
+              return (
+                <button
+                  key={dom.id}
+                  type="button"
+                  onClick={() => handleSelectDomain(dom.id)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap min-h-[40px] ${
+                    isActive
+                      ? 'bg-[#8C3B4D] text-white'
+                      : 'text-[#5C504E] hover:text-[#1E1818] hover:bg-[#FAF8F7]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{beautyCopy.studioDomains[dom.id]}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleOpenVault('lookbook')}
+            className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-[#E5DDDB] bg-white px-3.5 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] whitespace-nowrap min-h-[42px] shrink-0"
+          >
+            <BookmarkCheck className="w-3.5 h-3.5 text-[#8C3B4D]" />
+            <span>{beautyCopy.navVault}</span>
+            <span className="font-mono-num text-[11px] text-[#6B5E5B]">({lookbook.length})</span>
+          </button>
+        </div>
+
+        {activeDomain === 'nails' ? (
+        /* Desktop Split-Screen Layout / Mobile Canvas First (Nail Studio) */
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_390px] gap-6 items-start">
           {/* Desktop Left Tool Rail */}
           <aside className="hidden lg:block rounded-3xl border border-[#E8E2E0] bg-white/85 backdrop-blur-md p-3 space-y-1">
@@ -1077,9 +1474,78 @@ export default function App() {
             {renderActivePanel()}
           </aside>
         </div>
+        ) : activeDomain === 'jewelry' ? (
+          <JewelryStudio
+            state={jewelryState}
+            nailState={studio}
+            customCanvases={customCanvases}
+            croppedPhotos={beautyProfile.croppedPhotos}
+            isPro={isPro}
+            copy={beautyCopy}
+            t={t}
+            onChange={setJewelryState}
+            onOpenNailCustomPhoto={() => {
+              setPhotoModalKind('hand');
+              setPhotoModalOpen(true);
+            }}
+            onOpenCroppedPhoto={(zone) => setCroppedModalZone(zone)}
+            onRemoveCroppedPhoto={(zone) => void handleRemoveCroppedPhoto(zone)}
+            onGoToNailStudio={() => handleSelectDomain('nails')}
+            onSaveLook={() => handleOpenVault('lookbook')}
+            onRequirePro={() => openProGateReason(beautyCopy.proExportHint)}
+          />
+        ) : activeDomain === 'hair' ? (
+          <HairStudio
+            state={hairState}
+            brandName={studio.brandName}
+            skinToneId={studio.skinToneId}
+            croppedPhotos={beautyProfile.croppedPhotos}
+            isPro={isPro}
+            copy={beautyCopy}
+            onChange={setHairState}
+            onOpenCroppedPhoto={(zone) => setCroppedModalZone(zone)}
+            onRemoveCroppedPhoto={(zone) => void handleRemoveCroppedPhoto(zone)}
+            onScheduleRootTouchUp={(shadeLabel) =>
+              handleOpenVault('planner', `${beautyCopy.hair.modes.root_touchup} · ${shadeLabel}`)
+            }
+            onSaveLook={() => handleOpenVault('lookbook')}
+            onRequirePro={() => openProGateReason(beautyCopy.proExportHint)}
+          />
+        ) : activeDomain === 'lips' ? (
+          <LipsStudio
+            state={lipsState}
+            brandName={studio.brandName}
+            skinToneId={studio.skinToneId}
+            activeNailColor={activeDesign.color}
+            activeNailLabel={activeDesign.brandLabel}
+            croppedPhotos={beautyProfile.croppedPhotos}
+            isPro={isPro}
+            copy={beautyCopy}
+            onChange={setLipsState}
+            onOpenCroppedPhoto={(zone) => setCroppedModalZone(zone)}
+            onRemoveCroppedPhoto={(zone) => void handleRemoveCroppedPhoto(zone)}
+            onSaveLook={() => handleOpenVault('lookbook')}
+            onRequirePro={() => openProGateReason(beautyCopy.proExportHint)}
+          />
+        ) : (
+          <EyeStudio
+            state={eyeState}
+            brandName={studio.brandName}
+            skinToneId={studio.skinToneId}
+            croppedPhotos={beautyProfile.croppedPhotos}
+            isPro={isPro}
+            copy={beautyCopy}
+            onChange={setEyeState}
+            onOpenCroppedPhoto={(zone) => setCroppedModalZone(zone)}
+            onRemoveCroppedPhoto={(zone) => void handleRemoveCroppedPhoto(zone)}
+            onSaveLook={() => handleOpenVault('lookbook')}
+            onRequirePro={() => openProGateReason(beautyCopy.proExportHint)}
+          />
+        )}
       </main>
 
-      {/* Mobile Bottom Sheet Studio Toolbar */}
+      {/* Mobile Bottom Sheet Toolbar (Nail Studio only) or Slim Thumb Navigation (Other Studios) */}
+      {activeDomain === 'nails' ? (
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe">
         <div className="rounded-t-3xl border-t border-[#E8E2E0] bg-white/95 backdrop-blur-xl shadow-[0_-12px_32px_rgba(30,24,24,0.10)]">
           {/* Grab Handle & Toggle Row */}
@@ -1167,6 +1633,37 @@ export default function App() {
           </div>
         </div>
       </div>
+      ) : (
+        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe border-t border-[#E5DDDB] bg-white/95 backdrop-blur-xl">
+          <div className="flex items-center justify-around px-2 py-1.5">
+            {DOMAIN_ITEMS.map((dom) => {
+              const Icon = dom.icon;
+              const isActive = activeDomain === dom.id;
+              return (
+                <button
+                  key={dom.id}
+                  type="button"
+                  onClick={() => handleSelectDomain(dom.id)}
+                  className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold min-h-[44px] ${
+                    isActive ? 'text-[#8C3B4D]' : 'text-[#6B5E5B]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="whitespace-nowrap">{beautyCopy.studioDomains[dom.id]}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => handleOpenVault('lookbook')}
+              className="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold text-[#6B5E5B] min-h-[44px]"
+            >
+              <BookmarkCheck className="w-4 h-4 text-[#8C3B4D]" />
+              <span className="whitespace-nowrap">{beautyCopy.navVault}</span>
+            </button>
+          </div>
+        </nav>
+      )}
       </>
       )}
 
@@ -1174,6 +1671,7 @@ export default function App() {
       <UpgradeModal
         isOpen={upgradeModalOpen}
         triggeredFeature={triggeredFeature}
+        customTriggerLabel={customTriggerLabel}
         currency={currency}
         isLoading={checkoutBusy}
         checkoutSession={pendingCheckoutSession}
@@ -1181,6 +1679,7 @@ export default function App() {
         onClose={() => {
           setUpgradeModalOpen(false);
           setTriggeredFeature(null);
+          setCustomTriggerLabel(null);
           setPendingCheckoutSession(null);
           setCheckoutError(null);
         }}
@@ -1203,6 +1702,7 @@ export default function App() {
         onSignOut={handleSignOut}
         onOpenUpgrade={() => {
           setTriggeredFeature(null);
+          setCustomTriggerLabel(null);
           setUpgradeModalOpen(true);
         }}
         onOpenAdmin={() => setAdminModalOpen(true)}
@@ -1242,6 +1742,19 @@ export default function App() {
         }}
         t={t}
       />
+
+      {/* Privacy-First Cropped Zone Photo Modal (Neck, Ear, Hair Back, Lips, Eye/Brow Bridge) */}
+      {croppedModalZone && (
+        <CroppedPhotoModal
+          key={croppedModalZone}
+          isOpen={Boolean(croppedModalZone)}
+          zone={croppedModalZone}
+          existingDataUrl={beautyProfile.croppedPhotos[croppedModalZone]}
+          copy={beautyCopy}
+          onClose={() => setCroppedModalZone(null)}
+          onSavePhoto={(zone, dataUrl) => void handleSaveCroppedPhoto(zone, dataUrl)}
+        />
+      )}
     </div>
   );
 }

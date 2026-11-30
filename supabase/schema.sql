@@ -207,3 +207,98 @@ alter table public.site_settings enable row level security;
 revoke all on table public.site_settings from anon, authenticated;
 grant all on table public.site_settings to service_role;
 
+-- 9. Personal Beauty ID Profile (1 row per user)
+create table if not exists public.beauty_profiles (
+  user_id uuid references auth.users on delete cascade primary key,
+  skin_undertone text not null default 'warm_medium',
+  preferred_metal text not null default 'gold_18k',
+  natural_eye_color text not null default 'dark_brown',
+  hair_tone text not null default 'chestnut',
+  hair_texture text not null default 'wavy',
+  ring_size_eu text default '52',
+  wrist_cm numeric default 15.5,
+  cropped_photos jsonb not null default '{}'::jsonb,
+  updated_at timestamptz default now()
+);
+
+alter table public.beauty_profiles enable row level security;
+
+drop policy if exists "Users can manage own beauty profile" on public.beauty_profiles;
+create policy "Users can manage own beauty profile"
+  on public.beauty_profiles for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 10. Multi-Studio Lookbook / Portfolio (Individual or Complete Looks)
+create table if not exists public.lookbook_looks (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users on delete cascade not null,
+  title text not null,
+  occasion text not null default 'Daily',
+  look_type text not null default 'complete',
+  nails_payload jsonb,
+  jewelry_payload jsonb,
+  hair_payload jsonb,
+  lips_payload jsonb,
+  eyes_payload jsonb,
+  notes text default '',
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_lookbook_looks_user_created
+  on public.lookbook_looks (user_id, created_at desc);
+
+alter table public.lookbook_looks enable row level security;
+
+drop policy if exists "Users can manage own lookbook looks" on public.lookbook_looks;
+create policy "Users can manage own lookbook looks"
+  on public.lookbook_looks for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 11. Monthly Beauty & Makeup Session Planner (linked optionally to lookbook_looks)
+create table if not exists public.beauty_sessions (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users on delete cascade not null,
+  title text not null,
+  category text not null default 'nails',
+  session_datetime timestamptz not null,
+  recurrence text not null default 'once',
+  linked_look_id uuid references public.lookbook_looks(id) on delete set null,
+  salon_name text default '',
+  notes text default '',
+  reminder_24h_enabled boolean not null default true,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_beauty_sessions_user_dt
+  on public.beauty_sessions (user_id, session_datetime asc);
+
+alter table public.beauty_sessions enable row level security;
+
+drop policy if exists "Users can manage own beauty sessions" on public.beauty_sessions;
+create policy "Users can manage own beauty sessions"
+  on public.beauty_sessions for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- Privileges for new Beauty Harmony & Planner tables
+revoke all on table
+  public.beauty_profiles,
+  public.lookbook_looks,
+  public.beauty_sessions
+from anon;
+
+grant select, insert, update, delete on table
+  public.beauty_profiles,
+  public.lookbook_looks,
+  public.beauty_sessions
+to authenticated;
+
+grant all on table
+  public.beauty_profiles,
+  public.lookbook_looks,
+  public.beauty_sessions
+to service_role;
+
+

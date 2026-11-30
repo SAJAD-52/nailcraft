@@ -1,13 +1,28 @@
 import React from 'react';
-import { ArrowLeft, ArrowRight, Camera, Check, Crown, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookmarkCheck,
+  Camera,
+  Check,
+  Crown,
+  Eye,
+  Gem,
+  Palette,
+  Scissors,
+  ShieldCheck,
+  Smile,
+  Sparkles,
+} from 'lucide-react';
 import heroNailImg from '../assets/images/hero_nail_atelier_1795979283132.jpg';
 import shadePaletteImg from '../assets/images/bento_shade_palette_1795979283212.jpg';
 import photoCaptureImg from '../assets/images/bento_photo_capture_1795979917070.jpg';
 import salonAtelierImg from '../assets/images/bento_salon_atelier_1795979283251.jpg';
 import pediSpaImg from '../assets/images/bento_pedi_spa_1795979284431.jpg';
+import { BEAUTY_TRANSLATIONS } from '../i18n/beautyTranslations';
 import { LANDING_TRANSLATIONS } from '../i18n/landingTranslations';
 import { TranslationDict } from '../i18n/translations';
-import { CurrencyCode, LanguageCode, StudioToolId } from '../types/studio';
+import { CurrencyCode, LanguageCode, StudioDomainId, StudioToolId } from '../types/studio';
 import { CURRENCIES } from '../utils/currency';
 
 interface LandingPageProps {
@@ -18,6 +33,8 @@ interface LandingPageProps {
   dir: 'ltr' | 'rtl';
   t: TranslationDict;
   onEnterStudio: (tool?: StudioToolId, presetColor?: { color: string; label: string }) => void;
+  onSelectDomain: (domain: StudioDomainId) => void;
+  onOpenVault: (tab?: 'lookbook' | 'beautyId' | 'planner') => void;
   onOpenCustomPhoto: () => void;
   onOpenPricing: () => void;
   onOpenAccount: () => void;
@@ -38,13 +55,60 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   dir,
   t,
   onEnterStudio,
+  onSelectDomain,
+  onOpenVault,
   onOpenCustomPhoto,
   onOpenPricing,
   onOpenAccount,
 }) => {
   const copy = LANDING_TRANSLATIONS[language];
+  const beautyCopy = BEAUTY_TRANSLATIONS[language];
   const priceFormatted = CURRENCIES[currency].proPriceFormatted;
   const ArrowIcon = dir === 'rtl' ? ArrowLeft : ArrowRight;
+
+  const studioSuiteCards: Array<{
+    id: StudioDomainId;
+    num: string;
+    title: string;
+    subtitle: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    {
+      id: 'nails',
+      num: '01',
+      title: beautyCopy.studioDomains.nails,
+      subtitle: `${t.tools.basic_studio.title} · ${t.tools.mani_pedi.title}`,
+      icon: Palette,
+    },
+    {
+      id: 'jewelry',
+      num: '02',
+      title: beautyCopy.studioDomains.jewelry,
+      subtitle: `${beautyCopy.jewelry.zones.hand_wrist} · ${beautyCopy.jewelry.zones.neck} · ${beautyCopy.jewelry.zones.ear}`,
+      icon: Gem,
+    },
+    {
+      id: 'hair',
+      num: '03',
+      title: beautyCopy.studioDomains.hair,
+      subtitle: `${beautyCopy.hair.modes.full} · ${beautyCopy.hair.modes.balayage} · ${beautyCopy.hair.modes.root_touchup}`,
+      icon: Scissors,
+    },
+    {
+      id: 'lips',
+      num: '04',
+      title: beautyCopy.studioDomains.lips,
+      subtitle: `${beautyCopy.lips.finishes.matte} · ${beautyCopy.lips.finishes.gloss} · ${beautyCopy.lips.matchWithNailsBtn}`,
+      icon: Smile,
+    },
+    {
+      id: 'eyes',
+      num: '05',
+      title: beautyCopy.studioDomains.eyes,
+      subtitle: `${beautyCopy.eyes.tabLenses} · ${beautyCopy.eyes.tabSunglasses}`,
+      icon: Eye,
+    },
+  ];
 
   return (
     <div className="w-full">
@@ -146,6 +210,51 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="text-xs text-[#6B5E5B]">{item.detail}</div>
             </div>
           ))}
+        </div>
+
+        {/* 5-Studio Beauty Harmony Suite + Core Privacy Principle */}
+        <div className="mt-10 rounded-3xl border border-[#E5DDDB] bg-white p-6 sm:p-8 space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#EFE8E6]">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#8C3B4D]">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>{beautyCopy.privacyBadge}</span>
+              </div>
+              <p className="text-sm text-[#5C504E] max-w-2xl">{beautyCopy.privacySubnote}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenVault('planner')}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#DFD5D2] bg-[#FAF8F7] px-4 py-2.5 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] transition-colors whitespace-nowrap self-start lg:self-auto min-h-[42px]"
+            >
+              <BookmarkCheck className="w-4 h-4 text-[#8C3B4D]" />
+              <span>{beautyCopy.navVault}</span>
+              <ArrowIcon className="w-3.5 h-3.5 text-[#8C3B4D]" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {studioSuiteCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => onSelectDomain(card.id)}
+                  className="group text-start rounded-2xl border border-[#E5DDDB] bg-[#FAF8F7]/65 hover:bg-white hover:border-[#8C3B4D] p-4 flex flex-col justify-between gap-4 transition-colors"
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="font-mono-num text-[11px] font-semibold text-[#8C3B4D]">{card.num}.</span>
+                    <Icon className="w-4 h-4 text-[#8C3B4D] transition-transform duration-150 group-hover:scale-110" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="font-display text-lg text-[#1E1818]">{card.title}</div>
+                    <p className="text-[11px] leading-relaxed text-[#6B5E5B] line-clamp-2">{card.subtitle}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -428,8 +537,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button type="button" onClick={() => onEnterStudio('basic_studio')} className="hover:text-[#8C3B4D] whitespace-nowrap">
               {t.navStudio}
             </button>
-            <button type="button" onClick={() => onEnterStudio('wardrobe_countdown')} className="hover:text-[#8C3B4D] whitespace-nowrap">
-              {t.navWardrobe}
+            <button type="button" onClick={() => onOpenVault('lookbook')} className="hover:text-[#8C3B4D] whitespace-nowrap">
+              {beautyCopy.navVault}
             </button>
             <button type="button" onClick={onOpenPricing} className="hover:text-[#8C3B4D] whitespace-nowrap">
               {t.navPricing}
