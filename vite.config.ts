@@ -14,9 +14,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'NailCraft Studio',
-          short_name: 'NailCraft',
-          description: 'Luxury interactive nail design studio for custom manicures, pedicures, brand shade matching, and salon tech cards.',
+          name: 'Ime Beauty',
+          short_name: 'Ime Beauty',
+          description: 'Ime Beauty — Privacy-first luxury beauty harmony atelier for nails, hair, jewelry, lips, eyes, fragrance & salon planning.',
           theme_color: '#FAF8F7',
           background_color: '#FAF8F7',
           display: 'standalone',

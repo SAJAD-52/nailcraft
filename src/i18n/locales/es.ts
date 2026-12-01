@@ -2,7 +2,7 @@ import type { LocaleBundle } from '../index';
 
 const bundle: LocaleBundle = {
   "ui": {
-    "appTagline": "Estudio Interactivo de Uñas",
+    "appTagline": "Atelier de Armonía y Belleza",
     "navStudio": "Estudio",
     "navWardrobe": "Colección",
     "navPricing": "Plan Pro",
@@ -261,7 +261,7 @@ const bundle: LocaleBundle = {
       "emptyEvents": "Añade un evento para calcular tu fecha ideal de cita."
     },
     "upgradeModal": {
-      "eyebrow": "NailCraft Studio Pro",
+      "eyebrow": "Ime Beauty Pro",
       "title": "Desbloquea Todo el Estudio Sin Límites",
       "subtitle": "Una sola suscripción mensual para acabados ilimitados, tonos de marca, fichas de salón y nube.",
       "limitReachedNotice": "Tu vista previa gratuita ha terminado — desbloquea el acceso ilimitado para exportar y guardar.",
@@ -317,7 +317,7 @@ const bundle: LocaleBundle = {
     "pwa": {
       "installApp": "Instalar App",
       "installIos": "Instalar iOS",
-      "iosTitle": "Instalar NailCraft Studio en iPhone",
+      "iosTitle": "Instalar Ime Beauty en iPhone",
       "iosSteps": "Pulsa Compartir en Safari y selecciona \"Añadir a pantalla de inicio\".",
       "offlineBanner": "Modo sin conexión — tus diseños guardados siguen disponibles.",
       "close": "Cerrar"
@@ -584,7 +584,7 @@ const bundle: LocaleBundle = {
     "ctaEnterStudioBtn": "Empezar Gratis",
     "ctaUpgradeBtn": "Activar Pro",
     "footerTagline": "Suite de armonía estética y planificación privada de belleza.",
-    "footerCopyright": "© 2026 NailCraft Studio. Todos los derechos reservados."
+    "footerCopyright": "© 2026 Ime Beauty. Todos los derechos reservados."
   },
   "beauty": {
     "navVault": "Mi Cofre",

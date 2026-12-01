@@ -378,11 +378,11 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
     const isSplit = state.activeCanvas === 'split';
     const stageSizeClass = compactPreview
       ? isSplit
-        ? 'max-lg:w-[141px] max-lg:h-[188px] lg:w-full lg:max-w-[330px] lg:h-auto'
-        : 'max-lg:w-[165px] max-lg:h-[220px] lg:w-full lg:max-w-[360px] lg:h-auto'
+        ? 'max-lg:w-[136px] max-lg:h-[181px] lg:w-full lg:max-w-[330px] lg:h-auto'
+        : 'max-lg:w-[156px] max-lg:h-[208px] lg:w-full lg:max-w-[360px] lg:h-auto'
       : isSplit
-        ? 'w-full max-w-[170px] sm:max-w-[290px] lg:max-w-[330px]'
-        : 'w-full max-w-[320px] lg:max-w-[360px]';
+        ? 'w-full max-w-[148px] sm:max-w-[290px] lg:max-w-[330px]'
+        : 'w-full max-w-[260px] sm:max-w-[320px] lg:max-w-[360px]';
 
     if (isCustom && !customTemplate) {
       return (
@@ -560,8 +560,8 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
               triggerTactile(6);
               onSelectFinger('all');
             }}
-            className={`px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+            className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[32px] sm:min-h-[36px]'
             } ${
               state.selectedFinger === 'all'
                 ? 'bg-[#8C3B4D] text-white'
@@ -578,8 +578,8 @@ export const NailCanvas: React.FC<NailCanvasProps> = ({
                 triggerTactile(6);
                 onSelectFinger(fid);
               }}
-              className={`px-2 lg:px-2.5 py-1 lg:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[36px]'
+              className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] lg:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                compactPreview ? 'min-h-[30px] lg:min-h-[36px]' : 'min-h-[32px] sm:min-h-[36px]'
               } ${
                 state.selectedFinger === fid
                   ? 'bg-[#8C3B4D] text-white'

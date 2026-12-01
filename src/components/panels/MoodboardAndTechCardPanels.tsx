@@ -659,7 +659,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
       ctx.textAlign = 'center';
       for (let wy = -320; wy <= 320; wy += 145) {
         for (let wx = -440; wx <= 440; wx += 370) {
-          ctx.fillText('Made with NailCraft Studio', wx, wy);
+          ctx.fillText('Made with Ime Beauty', wx, wy);
         }
       }
       ctx.restore();
@@ -668,7 +668,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
     const dataUrl = canvas.toDataURL('image/png');
     setExportedPngUrl(dataUrl);
 
-    const filename = `nailcraft-salon-card-${Date.now()}.png`;
+    const filename = `ime-beauty-salon-card-${Date.now()}.png`;
     const triggerDownload = (href: string, revoke?: () => void) => {
       const link = document.createElement('a');
       link.download = filename;
@@ -942,7 +942,7 @@ export const TechCardPanel: React.FC<TechCardPanelProps> = ({
               </span>
               <a
                 href={exportedPngUrl}
-                download={`nailcraft-salon-card-${Date.now()}.png`}
+                download={`ime-beauty-salon-card-${Date.now()}.png`}
                 className="font-semibold text-[#8C3B4D] hover:underline"
               >
                 {t.techCard.downloadPng}

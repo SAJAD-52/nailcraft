@@ -131,7 +131,7 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
   const renderLensesCanvas = () => {
     const blendOpacity = state.lensOpacity / 100;
     return (
-      <div className="relative w-full max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F4ECE7] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none">
+      <div className="relative w-full max-w-[260px] sm:max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F4ECE7] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none">
         {hasPhoto && eyePhoto ? (
           <img
             src={eyePhoto}
@@ -239,7 +239,7 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
         }}
         onPointerUp={() => { dragRef.current = null; }}
         onPointerLeave={() => { dragRef.current = null; }}
-        className="relative w-full max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F4ECE7] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none touch-none"
+        className="relative w-full max-w-[260px] sm:max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F4ECE7] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none touch-none"
       >
         {hasPhoto && eyePhoto ? (
           <img
@@ -317,14 +317,14 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_390px] gap-6 items-start">
       {/* Stage */}
-      <section className="rounded-3xl border border-[#E5DDDB] bg-white/95 backdrop-blur-md p-4 sm:p-6 flex flex-col items-center justify-between gap-4 min-h-[460px] lg:min-h-[600px]">
+      <section className="rounded-2xl sm:rounded-3xl border border-[#E5DDDB] bg-white/95 backdrop-blur-md p-3.5 sm:p-6 flex flex-col items-center justify-between gap-3.5 sm:gap-4 min-h-0 lg:min-h-[600px]">
         <div className="w-full flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="inline-flex items-center gap-1.5 text-[#5C504E]">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D]" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D] shrink-0" />
             <span>{copy.privacyBadge}</span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setUsePhotoBg('studio')}
@@ -384,11 +384,11 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onSaveLook}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DFD5D2] bg-white px-3 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] whitespace-nowrap min-h-[38px]"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DFD5D2] bg-white px-3 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] whitespace-nowrap min-h-[38px]"
             >
               <BookmarkPlus className="w-3.5 h-3.5 text-[#8C3B4D]" />
               <span>{copy.saveToLookbookBtn}</span>
@@ -396,7 +396,7 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
             <button
               type="button"
               onClick={handleExportCard}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#8C3B4D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#752E3E] whitespace-nowrap min-h-[38px]"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#8C3B4D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#752E3E] whitespace-nowrap min-h-[38px]"
             >
               {isPro ? <Download className="w-3.5 h-3.5" /> : <Crown className="w-3.5 h-3.5 text-[#E3C58E]" />}
               <span>{copy.exportTechCardBtn}</span>
@@ -406,7 +406,7 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
       </section>
 
       {/* Right Control Inspector */}
-      <aside className="rounded-3xl border border-[#E5DDDB] bg-white/95 backdrop-blur-md p-5 sm:p-6 space-y-5">
+      <aside className="rounded-2xl sm:rounded-3xl border border-[#E5DDDB] bg-white/95 backdrop-blur-md p-4 sm:p-6 space-y-5">
         <div className="pb-4 border-b border-[#E5DDDB]">
           <h2 className="font-display text-2xl text-[#1E1818]">{copy.eyes.title}</h2>
           <p className="text-xs text-[#6B5E5B] mt-1 leading-relaxed">{copy.eyes.subtitle}</p>
@@ -432,7 +432,7 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
           <div className="space-y-4">
             <div className="space-y-2">
               <div className="text-xs font-semibold text-[#1E1818]">{copy.eyes.lensShadeLabel}</div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {LENS_SHADE_CATALOG.map((lens) => (
                   <button
                     key={lens.id}
@@ -494,14 +494,14 @@ export const EyeStudio: React.FC<EyeStudioProps> = ({
             {/* Frame Shapes */}
             <div className="space-y-2">
               <div className="text-xs font-semibold text-[#1E1818]">{copy.eyes.frameShapeLabel}</div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                 {(['cat_eye', 'oversized', 'aviator', 'rectangular', 'round', 'wayfarer'] as SunglassesShape[]).map(
                   (shape) => (
                     <button
                       key={shape}
                       type="button"
                       onClick={() => onChange({ ...state, sunglassesShape: shape })}
-                      className={`rounded-xl px-2 py-2 text-[11px] font-medium border whitespace-nowrap min-h-[38px] ${
+                      className={`rounded-xl px-2 py-2 text-[11px] font-medium border truncate min-h-[38px] ${
                         state.sunglassesShape === shape
                           ? 'bg-[#8C3B4D] text-white border-[#8C3B4D]'
                           : 'bg-[#FAF8F7] text-[#1E1818] border-[#E5DDDB]'

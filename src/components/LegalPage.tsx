@@ -158,7 +158,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
             <header className="space-y-2 border-b border-[#EFE8E6] pb-5">
               <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#8C3B4D]">Legal</p>
               <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1E1818]">Terms of Service</h1>
-              <p className="text-xs text-[#6B5E5B]">Terms governing use of {brandName} and Pro Studio memberships.</p>
+              <p className="text-xs text-[#6B5E5B]">Terms governing use of {brandName} and Pro Atelier memberships.</p>
             </header>
 
             <section className="space-y-2">

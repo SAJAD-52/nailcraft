@@ -139,7 +139,7 @@ function defaultSiteSettings(): SiteSettingsRecord {
     promoBannerEnabled: false,
     promoBannerText: '',
     freeTrialLimit: 1,
-    defaultBrandName: 'NailCraft Studio',
+    defaultBrandName: 'Ime Beauty',
     updatedAt: new Date().toISOString(),
   };
 }
@@ -209,7 +209,12 @@ export function toPublicSiteSettings(s: SiteSettingsRecord): PublicSiteSettings 
     promoBannerText: s.promoBannerText,
     freeTrialLimit: s.freeTrialLimit,
     trialDays: resolveTrialDays(),
-    defaultBrandName: s.defaultBrandName || 'NailCraft Studio',
+    defaultBrandName:
+      !s.defaultBrandName ||
+      s.defaultBrandName === 'NailCraft Studio' ||
+      s.defaultBrandName === 'ImeBeauty'
+        ? 'Ime Beauty'
+        : s.defaultBrandName,
   };
 }
 
@@ -343,7 +348,7 @@ export function validateSiteSettingsPatch(
 
   const defaultBrandName =
     typeof body.defaultBrandName === 'string'
-      ? stripTags(body.defaultBrandName).slice(0, 36) || 'NailCraft Studio'
+      ? stripTags(body.defaultBrandName).slice(0, 36) || 'Ime Beauty'
       : current.defaultBrandName;
 
   return {
@@ -450,7 +455,7 @@ export async function sendMetaCapiPurchase(params: {
               custom_data: {
                 currency: params.currency.toUpperCase(),
                 value: params.value,
-                content_name: 'NailCraft Studio Pro Monthly',
+                content_name: 'Ime Beauty Pro Monthly',
               },
             },
           ],

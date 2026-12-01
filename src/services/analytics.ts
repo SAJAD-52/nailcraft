@@ -368,12 +368,12 @@ export const Analytics = {
   trackCustomize(): void {
     if (customizeTracked) return;
     customizeTracked = true;
-    fireFbq('CustomizeProduct', { content_name: 'NailCraft Studio Canvas' });
-    fireGtag('customize_product', { item_name: 'NailCraft Studio Canvas' });
+    fireFbq('CustomizeProduct', { content_name: 'Ime Beauty Canvas' });
+    fireGtag('customize_product', { item_name: 'Ime Beauty Canvas' });
   },
 
   trackPaywallView(feature?: string | null): void {
-    const label = feature || 'NailCraft Studio Pro Paywall';
+    const label = feature || 'Ime Beauty Pro Paywall';
     fireFbq('ViewContent', { content_name: label, content_category: 'subscription' });
     fireGtag('view_item', { item_name: label, item_category: 'subscription' });
     fireTiktok('ViewContent', { content_name: label });
@@ -381,7 +381,7 @@ export const Analytics = {
   },
 
   trackCompleteRegistration(): void {
-    fireFbq('CompleteRegistration', { content_name: 'NailCraft Studio Account' });
+    fireFbq('CompleteRegistration', { content_name: 'Ime Beauty Account' });
     fireGtag('sign_up', { method: 'email' });
     fireTiktok('CompleteRegistration');
     firePinterest('signup');
@@ -390,7 +390,7 @@ export const Analytics = {
   trackInitiateCheckout(currency: CurrencyCode): void {
     const cfg = CURRENCIES[currency] || CURRENCIES.USD;
     const value = cfg.proNumeric;
-    const contentName = 'NailCraft Studio Pro Monthly';
+    const contentName = 'Ime Beauty Pro Monthly';
     fireFbq('InitiateCheckout', {
       value,
       currency: cfg.code,
@@ -414,7 +414,7 @@ export const Analytics = {
     }
     const cfg = CURRENCIES[currency] || CURRENCIES.USD;
     const value = cfg.proNumeric;
-    const contentName = 'NailCraft Studio Pro Monthly';
+    const contentName = 'Ime Beauty Pro Monthly';
     fireFbq(
       'Purchase',
       {

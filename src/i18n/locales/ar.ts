@@ -2,7 +2,7 @@ import type { LocaleBundle } from '../index';
 
 const bundle: LocaleBundle = {
   "ui": {
-    "appTagline": "استوديو تصميم الأظافر التفاعلي",
+    "appTagline": "دار أناقة وتناغم الجمال التفاعلي",
     "navStudio": "الاستوديو",
     "navWardrobe": "مجموعتي",
     "navPricing": "الباقة الاحترافية",
@@ -261,7 +261,7 @@ const bundle: LocaleBundle = {
       "emptyEvents": "أضيفي مناسبة قادمة لحساب أفضل يوم لحجز الصالون."
     },
     "upgradeModal": {
-      "eyebrow": "NailCraft Studio Pro",
+      "eyebrow": "Ime Beauty Pro",
       "title": "افتحي جميع أدوات الاستوديو بلا حدود",
       "subtitle": "اشتراك واحد بسيط يمنحك استخداماً غير محدود لجميع اللمسات والكتالوجات وبطاقات الصالون.",
       "limitReachedNotice": "انتهت المعاينة المجانية — افتحي الاشتراك الشامل لحفظ تصميمك وتصدير بطاقة الصالون.",
@@ -317,7 +317,7 @@ const bundle: LocaleBundle = {
     "pwa": {
       "installApp": "تثبيت التطبيق",
       "installIos": "تثبيت iOS",
-      "iosTitle": "تثبيت NailCraft Studio على آيفون",
+      "iosTitle": "تثبيت Ime Beauty على آيفون",
       "iosSteps": "اضغطي على زر المشاركة في Safari ثم اختاري \"إضافة إلى الشاشة الرئيسية\".",
       "offlineBanner": "وضع عدم الاتصال — تصاميمك المحفوظة لا تزال متاحة.",
       "close": "إغلاق"
@@ -584,7 +584,7 @@ const bundle: LocaleBundle = {
     "ctaEnterStudioBtn": "ابدئي التصميم مجاناً",
     "ctaUpgradeBtn": "ترقية إلى Pro",
     "footerTagline": "منصة جمالية فاخرة تحفظ خصوصيتك لتنسيق الإطلالة وتنظيم المواعيد.",
-    "footerCopyright": "© 2026 NailCraft Studio. جميع الحقوق محفوظة."
+    "footerCopyright": "© 2026 Ime Beauty. جميع الحقوق محفوظة."
   },
   "beauty": {
     "navVault": "خزانة الجمال",

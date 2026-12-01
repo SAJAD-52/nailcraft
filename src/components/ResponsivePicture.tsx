@@ -25,7 +25,7 @@ export const ResponsivePicture: React.FC<ResponsivePictureProps> = ({
   priority = false,
 }) => {
   return (
-    <picture>
+    <picture className="block w-full h-full">
       <source
         type="image/avif"
         srcSet={`${asset.avif800} 800w, ${asset.avif1600} 1600w`}

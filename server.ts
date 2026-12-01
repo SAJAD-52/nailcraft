@@ -792,8 +792,8 @@ async function startServer() {
             price_data: {
               currency: pricing.currency,
               product_data: {
-                name: 'NailCraft Studio Pro',
-                description: 'Unlimited access to all 7 luxury beauty studios, HD Salon Cards & cloud wardrobe sync.',
+                name: 'Ime Beauty Pro',
+                description: 'Unlimited access to all 7 luxury beauty studios, HD Salon Cards & cloud wardrobe sync at Ime Beauty.',
               },
               unit_amount: pricing.unitAmount,
               recurring: { interval: 'month' },
@@ -1111,7 +1111,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`NailCraft Studio server listening on http://localhost:${PORT}`);
+    console.log(`Ime Beauty server listening on http://localhost:${PORT}`);
   });
 }
 

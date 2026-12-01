@@ -910,8 +910,8 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
             price_data: {
               currency: pricing.currency,
               product_data: {
-                name: 'NailCraft Studio Pro',
-                description: 'Unlimited access to all 7 luxury beauty studios, HD Salon Cards & cloud wardrobe sync.',
+                name: 'Ime Beauty Pro',
+                description: 'Unlimited access to all 7 luxury beauty studios, HD Salon Cards & cloud wardrobe sync at Ime Beauty.',
               },
               unit_amount: pricing.unitAmount,
               recurring: { interval: 'month' },

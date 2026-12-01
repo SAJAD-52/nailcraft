@@ -397,9 +397,9 @@ export function downloadSessionIcs(session: BeautySessionItem, linkedLookTitle?:
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//NailCraft Beauty Harmony//Planner//EN',
+    'PRODID:-//Ime Beauty//Beauty Harmony Planner//EN',
     'BEGIN:VEVENT',
-    `UID:${session.id}@nailcraft.studio`,
+    `UID:${session.id}@imebeauty.com`,
     `DTSTAMP:${formatIcsDateUtc(new Date())}`,
     `DTSTART:${formatIcsDateUtc(start)}`,
     `DTEND:${formatIcsDateUtc(end)}`,
@@ -539,7 +539,7 @@ export function exportBeautyTechCardPng(params: {
     ctx.textAlign = 'center';
     for (let y = -360; y <= 360; y += 160) {
       for (let x = -520; x <= 520; x += 420) {
-        ctx.fillText('Made with NailCraft Studio', x, y);
+        ctx.fillText('Made with Ime Beauty', x, y);
       }
     }
     ctx.restore();

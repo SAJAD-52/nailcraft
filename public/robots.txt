@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://nailcraft-ashen.vercel.app/sitemap.xml
+Sitemap: https://imebeauty.com/sitemap.xml

@@ -3,6 +3,7 @@
 @layer base {
   :root {
     --font-display: 'Gloock', 'El Messiri', Georgia, serif;
+    --font-editorial: 'Cormorant Garamond', 'IBM Plex Sans Arabic', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
@@ -11,12 +12,19 @@
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
+    max-width: 100%;
+    overflow-x: clip;
   }
 
   html[dir="rtl"] .font-display {
     font-family: 'El Messiri', 'Gloock', Georgia, serif;
     letter-spacing: 0 !important;
     line-height: 1.35;
+  }
+
+  html[dir="rtl"] .font-editorial {
+    font-family: 'IBM Plex Sans Arabic', 'Cormorant Garamond', Georgia, serif;
+    letter-spacing: 0;
   }
 
   html[dir="rtl"] body {
@@ -27,7 +35,13 @@
   body {
     background-color: #FAF8F7;
     color: #1E1818;
-    overflow-x: hidden;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  #root {
+    max-width: 100%;
+    overflow-x: clip;
   }
 }
 
@@ -35,6 +49,12 @@
   font-family: var(--font-display);
   font-weight: 400;
   font-synthesis-weight: none;
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
+  font-weight: 500;
+  letter-spacing: 0.005em;
 }
 
 .font-mono-num {

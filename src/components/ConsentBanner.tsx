@@ -45,7 +45,7 @@ export const ConsentBanner: React.FC<ConsentBannerProps> = ({
         <div
           role="region"
           aria-label="Cookie and privacy consent"
-          className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-6 sm:max-w-md z-50 rounded-2xl border border-[#DFD5D2] bg-white/95 backdrop-blur-xl shadow-2xl p-5 space-y-4"
+          className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:bottom-5 sm:right-6 sm:max-w-md z-50 rounded-2xl border border-[#DFD5D2] bg-white/95 backdrop-blur-xl shadow-2xl p-4 sm:p-5 pb-safe space-y-3.5 sm:space-y-4"
         >
           <div className="flex items-start gap-3">
             <Cookie className="w-5 h-5 text-[#8C3B4D] shrink-0 mt-0.5" />
@@ -71,21 +71,21 @@ export const ConsentBanner: React.FC<ConsentBannerProps> = ({
             <button
               type="button"
               onClick={onAcceptAll}
-              className="flex-1 rounded-xl bg-[#8C3B4D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#732F3E] transition-colors min-h-[38px] whitespace-nowrap"
+              className="flex-1 min-w-[96px] rounded-xl bg-[#8C3B4D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#732F3E] transition-colors min-h-[38px] text-center"
             >
               Accept all
             </button>
             <button
               type="button"
               onClick={onRejectAll}
-              className="flex-1 rounded-xl border border-[#DFD5D2] bg-[#FAF8F7] px-3.5 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] transition-colors min-h-[38px] whitespace-nowrap"
+              className="flex-1 min-w-[96px] rounded-xl border border-[#DFD5D2] bg-[#FAF8F7] px-3 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] transition-colors min-h-[38px] text-center"
             >
               Reject all
             </button>
             <button
               type="button"
               onClick={onOpenManage}
-              className="rounded-xl border border-[#DFD5D2] bg-white px-3.5 py-2 text-xs font-medium text-[#6B5E5B] hover:text-[#1E1818] min-h-[38px] whitespace-nowrap"
+              className="rounded-xl border border-[#DFD5D2] bg-white px-3 py-2 text-xs font-medium text-[#6B5E5B] hover:text-[#1E1818] min-h-[38px] text-center"
             >
               Manage
             </button>

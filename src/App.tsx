@@ -15,6 +15,7 @@ import {
   Globe,
   Layers,
   LayoutGrid,
+  Menu,
   Palette,
   Receipt,
   Ruler,
@@ -178,7 +179,7 @@ const TOE_IDS: ToeId[] = ['big', 'second', 'middle', 'fourth', 'pinky'];
 
 function createInitialStudioState(): StudioState {
   return {
-    brandName: 'NailCraft Studio',
+    brandName: 'Ime Beauty',
     skinToneId: 'ivory',
     shape: 'almond',
     length: 'medium',
@@ -288,6 +289,7 @@ export default function App({
 
   const [activeTool, setActiveTool] = useState<StudioToolId>('basic_studio');
   const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
 
   const [usage, setUsage] = useState<FeatureUsageMap>(() => UsageTracker.loadLocal());
   const [session, setSession] = useState<UserSession | null>(null);
@@ -455,8 +457,13 @@ export default function App({
         if (publicConfig.promoBannerEnabled && publicConfig.promoBannerText) {
           setPromoBanner({ enabled: true, text: publicConfig.promoBannerText });
         }
-        if (publicConfig.defaultBrandName && publicConfig.defaultBrandName !== 'NailCraft Studio') {
-          setStudio((s) => (s.brandName === 'NailCraft Studio' ? { ...s, brandName: publicConfig.defaultBrandName! } : s));
+        if (
+          publicConfig.defaultBrandName &&
+          publicConfig.defaultBrandName !== 'NailCraft Studio' &&
+          publicConfig.defaultBrandName !== 'ImeBeauty' &&
+          publicConfig.defaultBrandName !== 'Ime Beauty'
+        ) {
+          setStudio((s) => (s.brandName === 'Ime Beauty' ? { ...s, brandName: publicConfig.defaultBrandName! } : s));
         }
       }
 
@@ -677,7 +684,7 @@ export default function App({
   // Gatekeeper strictly for Export actions (never blocks design editing)
   const consumeExportGate = useCallback((): boolean => {
     if (isPro) return true;
-    openPaywallOnce('tech_card', 'Clean HD exports without watermark require NailCraft Pro.');
+    openPaywallOnce('tech_card', 'Clean HD exports without watermark require Ime Beauty Pro.');
     return false;
   }, [isPro, openPaywallOnce]);
 
@@ -1365,23 +1372,24 @@ export default function App({
   const isLoggedInPro = Boolean(session && isPro);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F7] text-[#1E1818]">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#FAF8F7] text-[#1E1818]">
       <OfflineIndicator message={t.pwa.offlineBanner} />
 
       {!adLandingMode && (
         <>
           {/* Strict 3-Zone Luxury Atelier Top Navigation Bar */}
-          <header className="sticky top-0 z-30 pt-safe bg-[#FAF8F7]/90 backdrop-blur-xl border-b border-[#E5DDDB]">
+          <header className="sticky top-0 z-30 pt-safe w-full max-w-full bg-[#FAF8F7]/92 backdrop-blur-xl border-b border-[#E5DDDB]">
             <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#C5A267]/45 to-transparent" />
-            <div className="max-w-[1440px] mx-auto px-4 lg:px-8 h-14 lg:h-[72px] flex items-center justify-between gap-4 lg:gap-8">
+            <div className="max-w-[1440px] w-full mx-auto px-2.5 sm:px-4 lg:px-8 h-14 lg:h-[72px] flex items-center justify-between gap-1.5 sm:gap-2 lg:gap-8">
               {/* Zone 1: Atelier Monogram & Wordmark */}
               <a
                 href="#overview"
                 onClick={(e) => {
                   e.preventDefault();
+                  setMobileNavOpen(false);
                   navigateLanding();
                 }}
-                className="group inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8C3B4D]/40 rounded-lg"
+                className="group inline-flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink lg:shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8C3B4D]/40 rounded-lg"
               >
                 <svg
                   width="28"
@@ -1389,7 +1397,7 @@ export default function App({
                   viewBox="0 0 32 32"
                   fill="none"
                   aria-hidden="true"
-                  className="w-6 h-6 lg:w-7 lg:h-7 shrink-0 transition-transform duration-200 group-hover:scale-[1.04]"
+                  className="w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7 shrink-0 transition-transform duration-200 group-hover:scale-[1.04]"
                 >
                   <rect
                     x="1"
@@ -1417,8 +1425,15 @@ export default function App({
                     opacity="0.85"
                   />
                 </svg>
-                <span className="font-display text-xl lg:text-[26px] font-semibold tracking-[-0.01em] text-[#1E1818]">
-                  {studio.brandName}
+                <span className="font-display text-[15px] sm:text-xl lg:text-[26px] font-semibold tracking-[-0.015em] text-[#1E1818] truncate">
+                  {studio.brandName === 'Ime Beauty' ? (
+                    <>
+                      <span>Ime</span>{' '}
+                      <span className="text-[#8C3B4D] italic font-normal">Beauty</span>
+                    </>
+                  ) : (
+                    studio.brandName
+                  )}
                 </span>
               </a>
 
@@ -1492,16 +1507,19 @@ export default function App({
                 </button>
               </nav>
 
-              {/* Zone 3: Sign In / Sign Up when logged out + Pro CTA */}
-              <div className="flex items-center gap-2 shrink-0">
+              {/* Zone 3: Sign In / Sign Up when logged out + Pro CTA + Mobile Menu Toggle */}
+              <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                 {!session && (
                   <button
                     type="button"
-                    onClick={() => setAccountModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD5D2] bg-white px-3.5 lg:px-4 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D]/50 hover:text-[#8C3B4D] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+                    onClick={() => {
+                      setMobileNavOpen(false);
+                      setAccountModalOpen(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border border-[#DFD5D2] bg-white px-2 sm:px-3.5 lg:px-4 py-1.5 sm:py-2 text-[10.5px] sm:text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D]/50 hover:text-[#8C3B4D] transition-colors whitespace-nowrap shrink-0 min-h-[32px] sm:min-h-[40px] max-w-[92px] sm:max-w-none"
                   >
-                    <User className="w-3.5 h-3.5 text-[#8C3B4D] shrink-0" />
-                    <span className="sm:hidden">{t.accountModal.signInTab}</span>
+                    <User className="hidden min-[360px]:inline-block w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#8C3B4D] shrink-0" />
+                    <span className="sm:hidden truncate">{t.accountModal.signInTab}</span>
                     <span className="hidden sm:inline">
                       {language === 'en' ? 'Sign In / Sign Up' : beautyCopy.vault.signInBtn}
                     </span>
@@ -1510,23 +1528,130 @@ export default function App({
                 <button
                   type="button"
                   onClick={() => {
+                    setMobileNavOpen(false);
                     if (isLoggedInPro) {
                       setAccountModalOpen(true);
                     } else {
                       openPricingModal();
                     }
                   }}
-                  className={`inline-flex items-center gap-2 rounded-full px-3.5 lg:px-5 py-2 text-xs font-semibold tracking-[0.01em] transition-all duration-200 active:scale-[0.98] whitespace-nowrap shrink-0 min-h-[40px] ${
+                  className={`inline-flex items-center justify-center gap-1 sm:gap-2 rounded-full px-2 sm:px-3.5 lg:px-5 py-1.5 sm:py-2 text-[10.5px] sm:text-xs font-semibold tracking-[0.01em] transition-all duration-200 active:scale-[0.98] whitespace-nowrap shrink-0 min-h-[32px] sm:min-h-[40px] ${
                     isLoggedInPro
                       ? 'bg-[#1E1818] text-white ring-1 ring-[#C5A267]/40 hover:bg-[#2B2323]'
                       : 'bg-gradient-to-b from-[#964255] to-[#7B3041] text-white ring-1 ring-[#C5A267]/25 shadow-[0_4px_14px_rgba(140,59,77,0.20)] hover:shadow-[0_6px_18px_rgba(140,59,77,0.28)]'
                   }`}
                 >
-                  <Crown className="w-3.5 h-3.5 text-[#E3C58E]" />
-                  <span>{isLoggedInPro ? t.proActive : `${t.goPro} · ${priceFormatted}`}</span>
+                  <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#E3C58E] shrink-0" />
+                  <span className="sm:hidden">
+                    {isLoggedInPro ? (
+                      t.proBadge
+                    ) : (
+                      <>
+                        Pro<span className="hidden min-[380px]:inline"> · {priceFormatted}</span>
+                      </>
+                    )}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {isLoggedInPro ? t.proActive : `${t.goPro} · ${priceFormatted}`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Toggle navigation menu"
+                  aria-expanded={mobileNavOpen}
+                  onClick={() => setMobileNavOpen((prev) => !prev)}
+                  className="lg:hidden inline-flex items-center justify-center rounded-full border border-[#DFD5D2] bg-white w-8 h-8 sm:w-10 sm:h-10 text-[#1E1818] hover:border-[#8C3B4D]/50 transition-colors shrink-0"
+                >
+                  {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
                 </button>
               </div>
             </div>
+
+            {/* Mobile & Tablet Navigation Drawer */}
+            {mobileNavOpen && (
+              <nav
+                aria-label="Mobile navigation"
+                className="lg:hidden border-t border-[#E5DDDB] bg-white/98 px-3 sm:px-4 py-3 space-y-1 max-h-[calc(100vh-4rem)] overflow-y-auto"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    navigateLanding();
+                  }}
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                    view === 'landing' && !upgradeModalOpen && !accountModalOpen
+                      ? 'bg-[#FAF3F5] text-[#8C3B4D] font-semibold'
+                      : 'text-[#1E1818] hover:bg-[#FAF8F7]'
+                  }`}
+                >
+                  <span>{landingCopy.navHome}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    handleSelectDomain(activeDomain);
+                  }}
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                    view === 'studio' && !upgradeModalOpen && !accountModalOpen
+                      ? 'bg-[#FAF3F5] text-[#8C3B4D] font-semibold'
+                      : 'text-[#1E1818] hover:bg-[#FAF8F7]'
+                  }`}
+                >
+                  <span>{t.navStudio}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    handleOpenVault('lookbook');
+                  }}
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                    view === 'vault' && !upgradeModalOpen && !accountModalOpen
+                      ? 'bg-[#FAF3F5] text-[#8C3B4D] font-semibold'
+                      : 'text-[#1E1818] hover:bg-[#FAF8F7]'
+                  }`}
+                >
+                  <span>{beautyCopy.navVault}</span>
+                  {urgent24hSessions.length > 0 && (
+                    <span className="font-mono-num text-xs font-semibold text-[#8C3B4D]">
+                      {urgent24hSessions.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    if (view === 'landing') {
+                      document.getElementById('pricing-section')?.scrollIntoView({ behavior: 'smooth' });
+                    } else {
+                      openPricingModal();
+                    }
+                  }}
+                  className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-[#1E1818] hover:bg-[#FAF8F7] transition-colors"
+                >
+                  <span>{t.navPricing}</span>
+                  <span className="font-mono-num text-xs text-[#8C3B4D]">{priceFormatted}/mo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setAccountModalOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-[#1E1818] hover:bg-[#FAF8F7] transition-colors"
+                >
+                  <span>{t.navAccount}</span>
+                  {!session && (
+                    <span className="text-xs font-semibold text-[#8C3B4D]">
+                      {language === 'en' ? 'Sign In / Sign Up' : beautyCopy.vault.signInBtn}
+                    </span>
+                  )}
+                </button>
+              </nav>
+            )}
 
             {promoBanner.enabled && promoBanner.text && !isLoggedInPro && (
               <button
@@ -1569,9 +1694,9 @@ export default function App({
           </header>
 
           {/* Utility Strip (Language, Currency, Install, Admin shortcut) */}
-          <div className="max-w-[1440px] w-full mx-auto px-4 lg:px-8 pt-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3 text-xs text-[#6B5E5B]">
-              {view !== 'landing' && (
+          <div className="max-w-[1440px] w-full mx-auto px-2.5 sm:px-4 lg:px-8 pt-2 sm:pt-2.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-2 text-xs text-[#6B5E5B] min-w-0">
+              {view !== 'landing' ? (
                 <button
                   type="button"
                   onClick={() => setView('landing')}
@@ -1579,30 +1704,34 @@ export default function App({
                 >
                   ← {landingCopy.navHome}
                 </button>
+              ) : (
+                <span className="sm:hidden text-[11px] font-medium text-[#6B5E5B] truncate">
+                  {isLoggedInPro ? t.proActive : t.freePlan}
+                </span>
               )}
               <span className="hidden sm:inline">
                 {t.appTagline} · {isLoggedInPro ? t.proActive : t.freePlan}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 ms-auto">
+            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 ms-auto min-w-0">
               {isAdminUser && (
                 <button
                   type="button"
                   onClick={() => setAdminModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2E0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2E0] bg-white px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] transition-colors whitespace-nowrap shrink-0 min-h-[32px] sm:min-h-[38px]"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D]" />
                   <span>Admin</span>
                 </button>
               )}
-              <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2E0] bg-white px-2.5 py-1.5 text-xs text-[#1E1818] min-h-[38px]">
-                <Globe className="w-3.5 h-3.5 text-[#8C3B4D]" />
+              <label className="inline-flex items-center gap-1 sm:gap-1.5 rounded-xl border border-[#E8E2E0] bg-white px-2 sm:px-2.5 py-1 text-xs text-[#1E1818] min-h-[32px] sm:min-h-[38px] max-w-full">
+                <Globe className="w-3.5 h-3.5 text-[#8C3B4D] shrink-0" />
                 <select
                   aria-label="Language"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as LanguageCode)}
-                  className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
+                  className="bg-transparent text-[11px] sm:text-xs font-medium focus:outline-none cursor-pointer max-w-[96px] sm:max-w-none truncate"
                 >
                   {(['en', 'fr', 'es', 'de', 'it', 'ar'] as LanguageCode[]).map((code) => (
                     <option key={code} value={code}>
@@ -1616,7 +1745,7 @@ export default function App({
                 aria-label="Currency"
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="rounded-xl border border-[#E8E2E0] bg-white px-2.5 py-1.5 text-xs font-mono-num font-medium text-[#1E1818] focus:outline-none cursor-pointer min-h-[38px]"
+                className="rounded-xl border border-[#E8E2E0] bg-white px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-mono-num font-medium text-[#1E1818] focus:outline-none cursor-pointer min-h-[32px] sm:min-h-[38px]"
               >
                 {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => (
                   <option key={code} value={code}>
@@ -1626,33 +1755,6 @@ export default function App({
               </select>
 
               <PWAInstallButton t={t.pwa} />
-
-              {session && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenVault('lookbook')}
-                    aria-label={beautyCopy.navVault}
-                    className={`lg:hidden inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold min-h-[38px] ${
-                      view === 'vault'
-                        ? 'border-[#8C3B4D] bg-[#8C3B4D] text-white'
-                        : 'border-[#E8E2E0] bg-white text-[#1E1818]'
-                    }`}
-                  >
-                    <BookmarkCheck className="w-3.5 h-3.5" />
-                    <span className="hidden xs:inline">{beautyCopy.navVault}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setAccountModalOpen(true)}
-                    aria-label={t.navAccount}
-                    className="lg:hidden inline-flex items-center justify-center rounded-xl border border-[#E8E2E0] bg-white p-2 text-[#1E1818] min-h-[38px] min-w-[38px]"
-                  >
-                    <User className="w-4 h-4" />
-                  </button>
-                </>
-              )}
             </div>
           </div>
         </>
@@ -1714,7 +1816,7 @@ export default function App({
           />
         </Suspense>
       ) : view === 'vault' ? (
-        <main className="flex-1 pb-12">
+        <main className="flex-1 min-w-0 pb-12">
           <Suspense fallback={<StudioSkeleton variant="studio" />}>
             <BeautyVaultHub
               key={`${vaultInitialTab}:${vaultPrefillSessionTitle}`}
@@ -1750,7 +1852,7 @@ export default function App({
       <>
       {/* Main Studio Workspace */}
       <main
-        className={`flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-2.5 lg:py-5 flex flex-col gap-4 ${
+        className={`flex-1 min-w-0 max-w-[1440px] w-full mx-auto px-2.5 sm:px-6 py-2.5 lg:py-5 flex flex-col gap-4 ${
           adLandingMode
             ? 'pb-24'
             : activeDomain === 'nails'
@@ -1762,8 +1864,8 @@ export default function App({
       >
         {/* Unified Studio Switcher Strip (hidden in single-studio Ad Landing Mode) */}
         {!adLandingMode && (
-          <div className="flex items-center justify-between gap-3 overflow-x-auto studio-scroll pb-1">
-            <div className="inline-flex items-center gap-1.5 p-1 rounded-2xl border border-[#E5DDDB] bg-white shrink-0">
+          <div className="flex items-center justify-between gap-2 sm:gap-3 overflow-x-auto studio-scroll pb-1">
+            <div className="inline-flex items-center gap-1 sm:gap-1.5 p-1 rounded-2xl border border-[#E5DDDB] bg-white shrink-0">
               {DOMAIN_ITEMS.map((dom) => {
                 const Icon = dom.icon;
                 const isActive = activeDomain === dom.id;
@@ -1772,7 +1874,7 @@ export default function App({
                     key={dom.id}
                     type="button"
                     onClick={() => handleSelectDomain(dom.id)}
-                    className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap min-h-[40px] ${
+                    className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-xl px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-semibold transition-colors whitespace-nowrap min-h-[36px] sm:min-h-[40px] ${
                       isActive
                         ? 'bg-[#8C3B4D] text-white'
                         : 'text-[#5C504E] hover:text-[#1E1818] hover:bg-[#FAF8F7]'
@@ -1834,10 +1936,10 @@ export default function App({
 
           {/* Center High-Resolution Interactive Canvas */}
           <section
-            className={`rounded-3xl border border-[#E8E2E0] bg-white/90 backdrop-blur-md flex flex-col items-center justify-between transition-all ${
+            className={`rounded-2xl sm:rounded-3xl border border-[#E8E2E0] bg-white/90 backdrop-blur-md flex flex-col items-center justify-between transition-all ${
               mobileSheetOpen
-                ? 'max-lg:sticky max-lg:top-[62px] max-lg:z-20 p-2.5 lg:p-6 min-h-0 lg:min-h-[600px]'
-                : 'p-3.5 sm:p-6 min-h-[410px] lg:min-h-[600px]'
+                ? 'max-lg:sticky max-lg:top-[60px] max-lg:z-20 p-2.5 lg:p-6 min-h-0 lg:min-h-[600px]'
+                : 'p-3 sm:p-6 min-h-[340px] sm:min-h-[420px] lg:min-h-[600px]'
             }`}
           >
             <Suspense fallback={<StudioSkeleton variant="studio" />}>

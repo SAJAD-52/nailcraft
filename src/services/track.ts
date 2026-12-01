@@ -121,7 +121,7 @@ export function track<K extends TrackEventName>(
     }
 
     case 'CompleteRegistration': {
-      sendMeta('track', 'CompleteRegistration', { content_name: 'NailCraft Studio Account' });
+      sendMeta('track', 'CompleteRegistration', { content_name: 'Ime Beauty Account' });
       sendGa4('sign_up', { method: 'email' });
       sendTiktok('CompleteRegistration');
       break;
@@ -141,7 +141,7 @@ export function track<K extends TrackEventName>(
       sendMeta('track', 'InitiateCheckout', {
         currency,
         value,
-        content_name: 'NailCraft Studio Pro',
+        content_name: 'Ime Beauty Pro',
       });
       sendGa4('begin_checkout', { currency, value });
       sendTiktok('InitiateCheckout', { currency, value });
@@ -157,7 +157,7 @@ export function track<K extends TrackEventName>(
       sendMeta(
         'track',
         'Purchase',
-        { currency, value, content_name: 'NailCraft Studio Pro' },
+        { currency, value, content_name: 'Ime Beauty Pro' },
         eventId
       );
       sendGa4('purchase', { transaction_id: eventId, currency, value });

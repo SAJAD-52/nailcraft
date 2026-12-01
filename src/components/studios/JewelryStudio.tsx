@@ -174,7 +174,7 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
         onPointerLeave={() => {
           dragRef.current = null;
         }}
-        className="relative w-full max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F4EFEA] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none touch-none"
+        className="relative w-full max-w-[260px] sm:max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F4EFEA] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none touch-none"
       >
         <img
           src={handUsingCustom && customHand ? customHand.photoDataUrl : studioHand.src}
@@ -324,7 +324,7 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
         }}
         onPointerUp={() => { dragRef.current = null; }}
         onPointerLeave={() => { dragRef.current = null; }}
-        className="relative w-full max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F5EFEA] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none touch-none"
+        className="relative w-full max-w-[260px] sm:max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F5EFEA] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none touch-none"
       >
         {hasPhoto && neckPhoto ? (
           <img
@@ -424,7 +424,7 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
         }}
         onPointerUp={() => { dragRef.current = null; }}
         onPointerLeave={() => { dragRef.current = null; }}
-        className="relative w-full max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F5EFEA] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none touch-none"
+        className="relative w-full max-w-[260px] sm:max-w-[340px] aspect-[3/4] rounded-2xl lg:rounded-3xl overflow-hidden bg-[#F5EFEA] border border-[#E5DDDB] shadow-[0_14px_32px_rgba(30,24,24,0.10)] select-none touch-none"
       >
         {hasPhoto && earPhoto ? (
           <img
@@ -510,15 +510,15 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_390px] gap-6 items-start">
       {/* Interactive Stage */}
-      <section className="rounded-3xl border border-[#E5DDDB] bg-white/95 backdrop-blur-md p-4 sm:p-6 flex flex-col items-center justify-between gap-4 min-h-[460px] lg:min-h-[600px]">
+      <section className="rounded-2xl sm:rounded-3xl border border-[#E5DDDB] bg-white/95 backdrop-blur-md p-3.5 sm:p-6 flex flex-col items-center justify-between gap-3.5 sm:gap-4 min-h-0 lg:min-h-[600px]">
         <div className="w-full flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="inline-flex items-center gap-1.5 text-[#5C504E]">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D]" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#8C3B4D] shrink-0" />
             <span>{copy.privacyBadge}</span>
           </div>
 
           {state.zone === 'hand_wrist' ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onOpenNailCustomPhoto}
@@ -601,11 +601,11 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onSaveLook}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DFD5D2] bg-white px-3 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] whitespace-nowrap min-h-[38px]"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DFD5D2] bg-white px-3 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] whitespace-nowrap min-h-[38px]"
             >
               <BookmarkPlus className="w-3.5 h-3.5 text-[#8C3B4D]" />
               <span>{copy.saveToLookbookBtn}</span>
@@ -613,7 +613,7 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
             <button
               type="button"
               onClick={handleExportCard}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#8C3B4D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#752E3E] whitespace-nowrap min-h-[38px]"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#8C3B4D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#752E3E] whitespace-nowrap min-h-[38px]"
             >
               {isPro ? <Download className="w-3.5 h-3.5" /> : <Crown className="w-3.5 h-3.5 text-[#E3C58E]" />}
               <span>{copy.exportTechCardBtn}</span>
@@ -623,7 +623,7 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
       </section>
 
       {/* Right Control Inspector */}
-      <aside className="rounded-3xl border border-[#E5DDDB] bg-white/95 backdrop-blur-md p-5 sm:p-6 space-y-5">
+      <aside className="rounded-2xl sm:rounded-3xl border border-[#E5DDDB] bg-white/95 backdrop-blur-md p-4 sm:p-6 space-y-5">
         <div className="pb-4 border-b border-[#E5DDDB]">
           <h2 className="font-display text-2xl text-[#1E1818]">{copy.jewelry.title}</h2>
           <p className="text-xs text-[#6B5E5B] mt-1 leading-relaxed">{copy.jewelry.subtitle}</p>
@@ -638,7 +638,7 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
                 key={z}
                 type="button"
                 onClick={() => onChange({ ...state, zone: z })}
-                className={`py-2 px-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap min-h-[38px] ${
+                className={`py-2 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-medium transition-colors truncate min-w-0 min-h-[38px] ${
                   state.zone === z ? 'bg-[#8C3B4D] text-white' : 'text-[#5C504E] hover:text-[#1E1818]'
                 }`}
               >
@@ -651,13 +651,13 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
         {/* 1-Click Metal Switcher */}
         <div className="space-y-2">
           <div className="text-xs font-semibold text-[#1E1818]">{copy.jewelry.metalLabel}</div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {JEWELRY_METALS.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => onChange({ ...state, metal: m.id })}
-                className={`flex items-center justify-center gap-2 rounded-xl border px-2.5 py-2.5 text-[11px] font-semibold transition-all min-h-[42px] ${
+                className={`flex items-center justify-center gap-2 rounded-xl border px-2.5 py-2.5 text-[11px] font-semibold transition-all min-h-[42px] min-w-0 ${
                   state.metal === m.id
                     ? 'border-[#8C3B4D] bg-[#8C3B4D]/8 text-[#1E1818]'
                     : 'border-[#E5DDDB] bg-white text-[#5C504E] hover:border-[#8C3B4D]/40'
@@ -683,13 +683,13 @@ export const JewelryStudio: React.FC<JewelryStudioProps> = ({
 
             <div className="space-y-2">
               <div className="text-xs font-semibold text-[#1E1818]">{copy.jewelry.ringFingerLabel}</div>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {RING_FINGERS.map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => onChange({ ...state, ringFinger: f })}
-                    className={`rounded-lg py-2 text-xs font-medium border min-h-[38px] whitespace-nowrap ${
+                    className={`rounded-lg px-2 py-2 text-xs font-medium border min-h-[38px] truncate ${
                       state.ringFinger === f
                         ? 'bg-[#1E1818] text-white border-[#1E1818]'
                         : 'bg-white text-[#5C504E] border-[#E5DDDB]'

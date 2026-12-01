@@ -1,4 +1,4 @@
--- NailCraft Studio — Supabase PostgreSQL Schema & Row Level Security (RLS)
+-- Ime Beauty — Supabase PostgreSQL Schema & Row Level Security (RLS)
 -- Safe to re-run (idempotent policies & trigger)
 
 -- 1. User Profiles (linked to auth.users)
@@ -6,7 +6,7 @@ create table if not exists public.profiles (
   id uuid references auth.users on delete cascade primary key,
   email text,
   display_name text,
-  studio_brand_name text default 'NailCraft Studio',
+  studio_brand_name text default 'Ime Beauty',
   preferred_language text default 'en',
   preferred_currency text default 'USD',
   is_pro boolean default false,
@@ -198,7 +198,7 @@ create table if not exists public.site_settings (
   promo_banner_enabled boolean default false,
   promo_banner_text text default '',
   free_trial_limit integer default 1 check (free_trial_limit >= 0 and free_trial_limit <= 5),
-  default_brand_name text default 'NailCraft Studio',
+  default_brand_name text default 'Ime Beauty',
   updated_at timestamptz default now()
 );
 

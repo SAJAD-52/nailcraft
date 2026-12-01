@@ -45,7 +45,7 @@ const SITE_SETTINGS_SQL = `create table if not exists public.site_settings (
   promo_banner_enabled boolean default false,
   promo_banner_text text default '',
   free_trial_limit integer default 1 check (free_trial_limit >= 0 and free_trial_limit <= 5),
-  default_brand_name text default 'NailCraft Studio',
+  default_brand_name text default 'Ime Beauty',
   updated_at timestamptz default now()
 );
 alter table public.site_settings enable row level security;
@@ -92,7 +92,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [promoBannerEnabled, setPromoBannerEnabled] = useState(false);
   const [promoBannerText, setPromoBannerText] = useState('');
   const [freeTrialLimit, setFreeTrialLimit] = useState(1);
-  const [defaultBrandName, setDefaultBrandName] = useState('NailCraft Studio');
+  const [defaultBrandName, setDefaultBrandName] = useState('Ime Beauty');
 
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsFeedback, setSettingsFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -123,7 +123,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       setPromoBannerEnabled(ov.settings.promoBannerEnabled);
       setPromoBannerText(ov.settings.promoBannerText || '');
       setFreeTrialLimit(ov.settings.freeTrialLimit);
-      setDefaultBrandName(ov.settings.defaultBrandName || 'NailCraft Studio');
+      setDefaultBrandName(
+        !ov.settings.defaultBrandName ||
+          ov.settings.defaultBrandName === 'NailCraft Studio' ||
+          ov.settings.defaultBrandName === 'ImeBeauty'
+          ? 'Ime Beauty'
+          : ov.settings.defaultBrandName
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load admin data');
     } finally {
