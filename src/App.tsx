@@ -1422,8 +1422,19 @@ export default function App({
                 </span>
               </a>
 
-              {/* Zone 2: Minimal Nav (Studios & Pricing when logged out; + Vault & Account when logged in) */}
-              <nav className="hidden lg:flex items-center gap-8 text-[13px] font-medium tracking-[0.02em] text-[#6B5E5B]">
+              {/* Zone 2: Primary Atelier Navigation Menu */}
+              <nav className="hidden lg:flex items-center gap-7 text-[13px] font-medium tracking-[0.02em] text-[#6B5E5B]">
+                <button
+                  type="button"
+                  onClick={navigateLanding}
+                  className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
+                    view === 'landing' && !upgradeModalOpen && !accountModalOpen
+                      ? 'text-[#1E1818] after:scale-x-100'
+                      : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
+                  }`}
+                >
+                  {landingCopy.navHome}
+                </button>
                 <button
                   type="button"
                   onClick={() => handleSelectDomain(activeDomain)}
@@ -1433,7 +1444,23 @@ export default function App({
                       : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
                   }`}
                 >
-                  {language === 'en' ? 'Studios' : t.navStudio}
+                  {t.navStudio}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenVault('lookbook')}
+                  className={`relative py-2 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
+                    view === 'vault' && !upgradeModalOpen && !accountModalOpen
+                      ? 'text-[#1E1818] after:scale-x-100'
+                      : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
+                  }`}
+                >
+                  <span>{beautyCopy.navVault}</span>
+                  {urgent24hSessions.length > 0 && (
+                    <span className="font-mono-num text-[10px] font-semibold text-[#8C3B4D]">
+                      ({urgent24hSessions.length})
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1450,71 +1477,54 @@ export default function App({
                       : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
                   }`}
                 >
-                  {language === 'en' ? 'Pricing' : t.navPricing}
+                  {t.navPricing}
                 </button>
-                {session && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenVault('lookbook')}
-                      className={`relative py-2 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
-                        view === 'vault' && !upgradeModalOpen && !accountModalOpen
-                          ? 'text-[#1E1818] after:scale-x-100'
-                          : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
-                      }`}
-                    >
-                      <span>{beautyCopy.navVault}</span>
-                      {urgent24hSessions.length > 0 && (
-                        <span className="font-mono-num text-[10px] font-semibold text-[#8C3B4D]">
-                          ({urgent24hSessions.length})
-                        </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAccountModalOpen(true)}
-                      className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
-                        accountModalOpen
-                          ? 'text-[#1E1818] after:scale-x-100'
-                          : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
-                      }`}
-                    >
-                      {t.navAccount}
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setAccountModalOpen(true)}
+                  className={`relative py-2 transition-colors whitespace-nowrap shrink-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-[#8C3B4D] after:transition-transform after:duration-200 after:origin-center ${
+                    accountModalOpen
+                      ? 'text-[#1E1818] after:scale-x-100'
+                      : 'hover:text-[#1E1818] after:scale-x-0 hover:after:scale-x-100'
+                  }`}
+                >
+                  {t.navAccount}
+                </button>
               </nav>
 
-              {/* Zone 3: Start Free when logged out; Pro Active / Upgrade when logged in */}
+              {/* Zone 3: Sign In / Sign Up when logged out + Pro CTA */}
               <div className="flex items-center gap-2 shrink-0">
-                {!session ? (
+                {!session && (
                   <button
                     type="button"
-                    onClick={() => handleEnterStudioFromLanding('basic_studio')}
-                    className="inline-flex items-center gap-2 rounded-full px-4 lg:px-5 py-2 text-xs font-semibold tracking-[0.01em] transition-all duration-200 active:scale-[0.98] whitespace-nowrap shrink-0 min-h-[40px] bg-gradient-to-b from-[#964255] to-[#7B3041] text-white ring-1 ring-[#C5A267]/25 shadow-[0_4px_14px_rgba(140,59,77,0.20)] hover:shadow-[0_6px_18px_rgba(140,59,77,0.28)]"
+                    onClick={() => setAccountModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD5D2] bg-white px-3.5 lg:px-4 py-2 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D]/50 hover:text-[#8C3B4D] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
                   >
-                    <span>Start Free</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isLoggedInPro) {
-                        setAccountModalOpen(true);
-                      } else {
-                        openPricingModal();
-                      }
-                    }}
-                    className={`inline-flex items-center gap-2 rounded-full px-4 lg:px-5 py-2 text-xs font-semibold tracking-[0.01em] transition-all duration-200 active:scale-[0.98] whitespace-nowrap shrink-0 min-h-[40px] ${
-                      isLoggedInPro
-                        ? 'bg-[#1E1818] text-white ring-1 ring-[#C5A267]/40 hover:bg-[#2B2323]'
-                        : 'bg-gradient-to-b from-[#964255] to-[#7B3041] text-white ring-1 ring-[#C5A267]/25 shadow-[0_4px_14px_rgba(140,59,77,0.20)] hover:shadow-[0_6px_18px_rgba(140,59,77,0.28)]'
-                    }`}
-                  >
-                    <Crown className="w-3.5 h-3.5 text-[#E3C58E]" />
-                    <span>{isLoggedInPro ? t.proActive : `${t.goPro} · ${priceFormatted}`}</span>
+                    <User className="w-3.5 h-3.5 text-[#8C3B4D] shrink-0" />
+                    <span className="sm:hidden">{t.accountModal.signInTab}</span>
+                    <span className="hidden sm:inline">
+                      {language === 'en' ? 'Sign In / Sign Up' : beautyCopy.vault.signInBtn}
+                    </span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isLoggedInPro) {
+                      setAccountModalOpen(true);
+                    } else {
+                      openPricingModal();
+                    }
+                  }}
+                  className={`inline-flex items-center gap-2 rounded-full px-3.5 lg:px-5 py-2 text-xs font-semibold tracking-[0.01em] transition-all duration-200 active:scale-[0.98] whitespace-nowrap shrink-0 min-h-[40px] ${
+                    isLoggedInPro
+                      ? 'bg-[#1E1818] text-white ring-1 ring-[#C5A267]/40 hover:bg-[#2B2323]'
+                      : 'bg-gradient-to-b from-[#964255] to-[#7B3041] text-white ring-1 ring-[#C5A267]/25 shadow-[0_4px_14px_rgba(140,59,77,0.20)] hover:shadow-[0_6px_18px_rgba(140,59,77,0.28)]'
+                  }`}
+                >
+                  <Crown className="w-3.5 h-3.5 text-[#E3C58E]" />
+                  <span>{isLoggedInPro ? t.proActive : `${t.goPro} · ${priceFormatted}`}</span>
+                </button>
               </div>
             </div>
 
