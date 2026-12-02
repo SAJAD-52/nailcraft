@@ -354,17 +354,236 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </div>
 
-        {/* Full-Width 4-Column Hairline KPI Row */}
-        <div className="mt-7 sm:mt-10 lg:mt-14 grid grid-cols-2 lg:grid-cols-4 border-y border-[#E5DDDB] bg-white/75 [&>*:nth-child(even)]:border-s [&>*:nth-child(even)]:border-[#E5DDDB] [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-[#E5DDDB] lg:[&>*]:border-t-0 lg:[&>*:not(:first-child)]:border-s lg:[&>*:not(:first-child)]:border-[#E5DDDB]">
-          {copy.kpis.map((item) => (
-            <div key={item.label} className="px-3 sm:px-6 py-3.5 sm:py-5 space-y-1 min-w-0">
-              <div className="font-mono-num text-base sm:text-2xl font-semibold text-[#1E1818] tabular-nums break-words">
-                {item.value}
-              </div>
-              <div className="text-xs font-semibold text-[#1E1818] break-words">{item.label}</div>
-              <div className="text-[11px] sm:text-xs text-[#6B5E5B] leading-snug break-words">{item.detail}</div>
+        {/* Full-Width 4-Column Atelier Showcase Strip */}
+        <div className="relative mt-7 sm:mt-10 lg:mt-14 rounded-2xl sm:rounded-[28px] border border-[#E4D3CE] bg-gradient-to-br from-[#FFFDFB] via-[#FCF4F2] to-[#F5E7E3] shadow-[0_22px_52px_-26px_rgba(140,59,77,0.24)] overflow-hidden">
+          {/* Ambient Luxury Blush & Champagne Glow Orbs */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -start-16 w-64 h-64 rounded-full bg-[radial-gradient(circle,rgba(227,197,142,0.26)_0%,transparent_70%)]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -end-12 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(140,59,77,0.14)_0%,transparent_70%)]"
+          />
+
+          {/* Top Silk Gradient Accent Line with Subtle Sheen */}
+          <div aria-hidden="true" className="relative h-[2.5px] w-full overflow-hidden bg-gradient-to-r from-[#E3C58E] via-[#8C3B4D] to-[#C88D7C]">
+            <div className="atelier-silk-sheen absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/75 to-transparent" />
+          </div>
+
+          {/* Quiet Editorial Atelier Header Ribbon */}
+          <div className="relative flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 border-b border-[#EADCD8]/90 bg-white/60 backdrop-blur-[2px]">
+            <div className="flex items-center gap-2 min-w-0 text-[11px] sm:text-xs">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                className="w-3.5 h-3.5 text-[#8C3B4D] shrink-0"
+                fill="none"
+              >
+                <path
+                  d="M10 1.5L12.3 7.7L18.5 10L12.3 12.3L10 18.5L7.7 12.3L1.5 10L7.7 7.7L10 1.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  fill="rgba(227,197,142,0.32)"
+                />
+              </svg>
+              <span className="font-editorial italic font-semibold text-[#8C3B4D] whitespace-nowrap">
+                {brandName}
+              </span>
+              <span aria-hidden="true" className="text-[#CBBBB7]">·</span>
+              <span className="text-[#5B4D4A] font-medium truncate">{copy.heroHarmonyTag}</span>
             </div>
-          ))}
+
+            <button
+              type="button"
+              onClick={() => {
+                const el = document.getElementById('studio-spotlights');
+                if (el) {
+                  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                } else {
+                  onEnterStudio('basic_studio');
+                }
+              }}
+              className="group inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-[#8C3B4D] hover:text-[#5E1D2D] transition-colors whitespace-nowrap shrink-0 focus:outline-none focus-visible:underline"
+            >
+              <span>{copy.heroSecondaryCta}</span>
+              <ArrowIcon className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
+            </button>
+          </div>
+
+          {/* 4-Column Jewel-Toned Interactive Pillars */}
+          <div className="relative grid grid-cols-2 lg:grid-cols-4 [&>*:nth-child(even)]:border-s [&>*:nth-child(even)]:border-[#EADCD8] [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-[#EADCD8] lg:[&>*]:border-t-0 lg:[&>*:not(:first-child)]:border-s lg:[&>*:not(:first-child)]:border-[#EADCD8]">
+            {copy.kpis.map((item, idx) => {
+              const pillarThemes = [
+                {
+                  num: '01',
+                  valueGradient: 'from-[#4F1725] via-[#8C3B4D] to-[#A74B5E]',
+                  labelColor: 'text-[#2B151A]',
+                  accentColor: 'text-[#8C3B4D]',
+                  hoverBg: 'from-[#8C3B4D]/[0.07] via-[#F7E8EC]/60 to-transparent',
+                  underline: 'from-[#8C3B4D] to-[#D4A373]',
+                  onClick: () => {
+                    const el = document.getElementById('studio-spotlights');
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    else onEnterStudio('basic_studio');
+                  },
+                },
+                {
+                  num: '02',
+                  valueGradient: 'from-[#5B3E13] via-[#9B7132] to-[#B68B46]',
+                  labelColor: 'text-[#281E12]',
+                  accentColor: 'text-[#9B7132]',
+                  hoverBg: 'from-[#E3C58E]/[0.16] via-[#FBF5E8]/70 to-transparent',
+                  underline: 'from-[#C59B4E] to-[#8C3B4D]',
+                  onClick: () => onOpenCustomPhoto(),
+                },
+                {
+                  num: '03',
+                  valueGradient: 'from-[#421731] via-[#6E2D4C] to-[#94486D]',
+                  labelColor: 'text-[#251320]',
+                  accentColor: 'text-[#6E2D4C]',
+                  hoverBg: 'from-[#6E2D4C]/[0.07] via-[#F5E9F0]/65 to-transparent',
+                  underline: 'from-[#6E2D4C] to-[#B87D98]',
+                  onClick: () => onEnterStudio('basic_studio'),
+                },
+                {
+                  num: '04',
+                  valueGradient: 'from-[#5C222A] via-[#A04A55] to-[#C26D67]',
+                  labelColor: 'text-[#2B1719]',
+                  accentColor: 'text-[#A04A55]',
+                  hoverBg: 'from-[#A04A55]/[0.08] via-[#FAECEA]/65 to-transparent',
+                  underline: 'from-[#A04A55] to-[#E3C58E]',
+                  onClick: () =>
+                    item.value.includes('24') ? onOpenVault('planner') : onEnterStudio('basic_studio'),
+                },
+              ];
+
+              const theme = pillarThemes[idx] || pillarThemes[0];
+              const isCompactValue = item.value.length <= 8;
+
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={theme.onClick}
+                  className="group relative flex flex-col justify-between text-start px-3.5 sm:px-6 lg:px-7 py-4 sm:py-6 min-w-0 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8C3B4D]/45"
+                >
+                  {/* Hover Radial Wash */}
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${theme.hoverBg} opacity-0 group-hover:opacity-100 transition-opacity duration-300`}
+                  />
+
+                  <div className="relative space-y-2.5 sm:space-y-3 w-full min-w-0">
+                    {/* Top Row: Editorial Index + Handcrafted Domain Motif */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`font-editorial italic text-[13px] sm:text-sm font-semibold tracking-[0.06em] ${theme.accentColor}`}
+                      >
+                        {theme.num}
+                      </span>
+
+                      {idx === 0 && (
+                        <div
+                          aria-hidden="true"
+                          className="flex items-center gap-0.5 sm:gap-1 transition-transform duration-200 group-hover:scale-105 shrink-0"
+                        >
+                          {[
+                            '#7A1E32',
+                            '#E3C58E',
+                            '#5E382A',
+                            '#A84B5B',
+                            '#4A6B62',
+                            '#C89D66',
+                            '#3B2823',
+                          ].map((hex) => (
+                            <span
+                              key={hex}
+                              className="w-1.5 h-1.5 sm:w-2.5 sm:h-2.5 rounded-full border border-black/10 shadow-[0_1px_2px_rgba(30,24,24,0.12)]"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      {idx === 1 && (
+                        <div
+                          aria-hidden="true"
+                          className="relative w-6 h-6 flex items-center justify-center text-[#9B7132] transition-transform duration-200 group-hover:-translate-y-0.5"
+                        >
+                          <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none">
+                            <path
+                              d="M3 8V4.5C3 3.67 3.67 3 4.5 3H8M16 3H19.5C20.33 3 21 3.67 21 4.5V8M21 16V19.5C21 20.33 20.33 21 19.5 21H16M8 21H4.5C3.67 21 3 20.33 3 19.5V16"
+                              stroke="currentColor"
+                              strokeWidth="1.4"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                          <ShieldCheck className="w-3.5 h-3.5 absolute" />
+                        </div>
+                      )}
+
+                      {idx === 2 && (
+                        <div
+                          aria-hidden="true"
+                          className="flex items-center text-[#6E2D4C] transition-transform duration-200 group-hover:-translate-y-0.5"
+                        >
+                          <svg viewBox="0 0 46 14" className="w-10 sm:w-11 h-3.5" fill="none">
+                            <path d="M1 12H45" stroke="currentColor" strokeOpacity="0.4" strokeWidth="1.2" />
+                            <path
+                              d="M3 12V4M9 12V8M15 12V5M21 12V8M27 12V3M33 12V8M39 12V5M44 12V7"
+                              stroke="currentColor"
+                              strokeWidth="1.3"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        </div>
+                      )}
+
+                      {idx === 3 && (
+                        <div
+                          aria-hidden="true"
+                          className="w-6 h-6 rounded-full bg-[#A04A55]/10 flex items-center justify-center text-[#A04A55] transition-transform duration-200 group-hover:-translate-y-0.5"
+                        >
+                          <CalendarClock className="w-3.5 h-3.5" />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Display Value with Jewel Gradient & Tabular Figures */}
+                    <div
+                      className={`font-display bg-gradient-to-r ${theme.valueGradient} bg-clip-text text-transparent tabular-nums break-words ${
+                        isCompactValue
+                          ? 'text-[1.75rem] sm:text-[2.35rem] leading-[1.08]'
+                          : 'text-[1.15rem] sm:text-[1.45rem] leading-[1.2]'
+                      }`}
+                    >
+                      {item.value}
+                    </div>
+
+                    {/* Title & Refined Editorial Subtitle */}
+                    <div className="space-y-1 min-w-0">
+                      <div className={`flex items-center justify-between gap-2 text-xs sm:text-[13.5px] font-semibold tracking-[-0.005em] ${theme.labelColor}`}>
+                        <span className="break-words">{item.label}</span>
+                        <ArrowIcon
+                          className={`w-3.5 h-3.5 shrink-0 opacity-45 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 ${theme.accentColor}`}
+                        />
+                      </div>
+                      <p className="font-editorial text-[13.5px] sm:text-[15.5px] leading-[1.45] text-[#5B4C49] break-words">
+                        {item.detail}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Animated Bottom Glide Accent Line */}
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute bottom-0 inset-x-0 h-[2.5px] bg-gradient-to-r ${theme.underline} scale-x-0 group-hover:scale-x-100 ltr:origin-left rtl:origin-right transition-transform duration-300`}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

@@ -116,6 +116,19 @@ input[type="range"].studio-range::-webkit-slider-thumb:active {
   border-radius: 9999px;
 }
 
+@keyframes atelier-silk-sheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.atelier-silk-sheen {
+  animation: atelier-silk-sheen 6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
