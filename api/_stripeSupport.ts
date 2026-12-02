@@ -76,7 +76,7 @@ export function getStripeMode(secretKey: string): 'live' | 'test' | 'unknown' | 
   return 'unknown';
 }
 
-export function resolveConfiguredTrialDays(): number {
+export function getTrialDays(): number {
   const raw = cleanStripeEnv(process.env.STRIPE_TRIAL_DAYS);
   if (!raw) return 0;
   const parsed = Number(raw);
@@ -89,7 +89,7 @@ export function getStripeHealthSnapshot() {
   const appUrlRaw = cleanStripeEnv(process.env.APP_URL);
   return {
     stripeMode: getStripeMode(secretKey),
-    stripeTrialDays: resolveConfiguredTrialDays(),
+    stripeTrialDays: getTrialDays(),
     envConfigured: {
       STRIPE_SECRET_KEY: Boolean(secretKey),
       STRIPE_WEBHOOK_SECRET: Boolean(cleanStripeEnv(process.env.STRIPE_WEBHOOK_SECRET)),
@@ -181,11 +181,11 @@ export async function resolveValidatedCheckoutLineItem(params: {
         };
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to retrieve configured Stripe Price.';
+      console.error('[stripe/price-retrieve]', rawPriceId, err instanceof Error ? err.message : err);
       return {
         ok: false,
         status: 500,
-        error: `Invalid or inaccessible Stripe Price (${rawPriceId}) for ${upperCurrency}: ${msg}`,
+        error: `Unable to verify subscription pricing configuration for ${upperCurrency}. Please contact support.`,
       };
     }
 

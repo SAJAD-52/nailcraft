@@ -141,6 +141,12 @@ export default async function handler(req: WebhookRequest, res: WebhookResponse)
     return sendJson(res, 400, { error: 'Stripe webhook not configured' });
   }
 
+  const sbEnv = getSupabaseEnv();
+  if (!sbEnv.url || !sbEnv.serviceKey) {
+    console.error('[stripe-webhook] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY; refusing to fail open.');
+    return sendJson(res, 500, { error: 'Server database configuration missing.' });
+  }
+
   const sigRaw = req.headers['stripe-signature'];
   const sig = Array.isArray(sigRaw) ? sigRaw[0] : sigRaw;
   if (!sig) {
@@ -152,12 +158,11 @@ export default async function handler(req: WebhookRequest, res: WebhookResponse)
     const rawBuffer = await readRawStreamBuffer(req);
     event = stripe.webhooks.constructEvent(rawBuffer, sig, webhookSecret);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Webhook signature verification failed';
-    return sendJson(res, 400, { error: message });
+    console.error('[stripe-webhook/signature]', err instanceof Error ? err.message : err);
+    return sendJson(res, 400, { error: 'Invalid webhook signature.' });
   }
 
   try {
-    const sbEnv = getSupabaseEnv();
     const result = await processStripeWebhookEvent({
       event,
       stripe,
@@ -171,7 +176,7 @@ export default async function handler(req: WebhookRequest, res: WebhookResponse)
       deduplicated: result.deduplicated,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Webhook processing failed';
-    return sendJson(res, 500, { error: message });
+    console.error('[stripe-webhook/process]', event.type, err instanceof Error ? err.message : err);
+    return sendJson(res, 500, { error: 'Webhook processing failed.' });
   }
 }

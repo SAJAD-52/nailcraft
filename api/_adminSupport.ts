@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type Stripe from 'stripe';
+import { getTrialDays } from './_stripeSupport.ts';
 
 export interface SiteSettingsRecord {
   metaPixelId: string;
@@ -190,14 +191,6 @@ function maskSecret(secret: string): string {
   return `${secret.slice(0, 5)}••••${secret.slice(-4)}`;
 }
 
-export function resolveTrialDays(): number {
-  const raw = cleanEnvVal(process.env.STRIPE_TRIAL_DAYS);
-  if (!raw) return 0;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
-  return Math.min(30, Math.floor(parsed));
-}
-
 export function toPublicSiteSettings(s: SiteSettingsRecord): PublicSiteSettings {
   return {
     metaPixelId: s.metaPixelId,
@@ -208,7 +201,7 @@ export function toPublicSiteSettings(s: SiteSettingsRecord): PublicSiteSettings 
     promoBannerEnabled: Boolean(s.promoBannerEnabled && s.promoBannerText),
     promoBannerText: s.promoBannerText,
     freeTrialLimit: s.freeTrialLimit,
-    trialDays: resolveTrialDays(),
+    trialDays: getTrialDays(),
     defaultBrandName:
       !s.defaultBrandName ||
       s.defaultBrandName === 'NailCraft Studio' ||

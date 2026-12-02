@@ -17,9 +17,9 @@ import {
   fetchSupabaseProfile,
   getStripeHealthSnapshot,
   getStripeSecretKey,
+  getTrialDays,
   hasUserUsedTrial,
   LocalUserSyncAdapter,
-  resolveConfiguredTrialDays,
   resolveStripeCustomerForUser,
   resolveValidatedCheckoutLineItem,
 } from './_stripeSupport.ts';
@@ -458,7 +458,6 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
       stripeTrialDays: stripeHealth.stripeTrialDays,
       envConfigured: stripeHealth.envConfigured,
       supabaseConfigured: sbEnv.configured,
-      sessionSecretConfigured: Boolean(process.env.SESSION_SECRET?.trim()),
       timestamp: new Date().toISOString(),
     });
   }
@@ -904,6 +903,12 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
       return sendJson(res, 401, { error: 'Please sign in before starting your Pro subscription.' });
     }
 
+    const sbEnv = getSupabaseEnv();
+    if (!sbEnv.adminConfigured) {
+      console.error('[stripe/create-checkout-session] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.');
+      return sendJson(res, 503, { error: 'Subscription service temporarily unavailable.' });
+    }
+
     const rawCurrency = typeof body.currency === 'string' && body.currency.trim() ? body.currency.trim().toUpperCase() : 'USD';
     const validEmail = actor.email;
     const userId = actor.id;
@@ -918,8 +923,7 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     }
     const { upperCurrency, lineItem } = lineItemResult;
 
-    const sbEnv = getSupabaseEnv();
-    const configuredTrialDays = resolveConfiguredTrialDays();
+    const configuredTrialDays = getTrialDays();
     const trialCheck = await hasUserUsedTrial({
       stripe,
       sbEnv: { url: sbEnv.url, serviceKey: sbEnv.serviceKey },
@@ -1013,8 +1017,8 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
         trialApplied: trialPeriodDays > 0,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to initialize Stripe Checkout';
-      return sendJson(res, 500, { error: message });
+      console.error('[stripe/create-checkout-session]', err instanceof Error ? err.message : err);
+      return sendJson(res, 500, { error: 'Unable to initialize checkout. Please try again.' });
     }
   }
 
@@ -1040,6 +1044,10 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     }
 
     const sbEnv = getSupabaseEnv();
+    if (!sbEnv.adminConfigured) {
+      console.error('[stripe/portal] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.');
+      return sendJson(res, 503, { error: 'Billing portal unavailable, contact support' });
+    }
     const customerId = await resolveStripeCustomerForUser({
       stripe,
       sbEnv: { url: sbEnv.url, serviceKey: sbEnv.serviceKey },
@@ -1058,7 +1066,8 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
         return_url: `${getSafeBaseUrl(req)}/`,
       });
       return sendJson(res, 200, { url: portalSession.url });
-    } catch {
+    } catch (err) {
+      console.error('[stripe/portal]', err instanceof Error ? err.message : err);
       return sendJson(res, 503, { error: 'Billing portal unavailable, contact support' });
     }
   }

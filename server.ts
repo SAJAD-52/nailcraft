@@ -21,10 +21,10 @@ import {
   fetchSupabaseProfile,
   getStripeHealthSnapshot,
   getStripeSecretKey,
+  getTrialDays,
   hasUserUsedTrial,
   LocalUserSyncAdapter,
   processStripeWebhookEvent,
-  resolveConfiguredTrialDays,
   resolveStripeCustomerForUser,
   resolveValidatedCheckoutLineItem,
 } from './api/_stripeSupport.ts';
@@ -392,6 +392,12 @@ async function startServer() {
       return res.status(400).json({ error: 'Stripe webhook not configured' });
     }
 
+    const sbConf = getPublicSupabaseConfig();
+    if ((isProd || process.env.VERCEL === '1') && (!sbConf.supabaseUrl || !sbConf.serviceKey)) {
+      console.error('[stripe/webhook] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in production.');
+      return res.status(500).json({ error: 'Server database configuration missing.' });
+    }
+
     const sig = req.headers['stripe-signature'];
     if (typeof sig !== 'string') {
       return res.status(400).json({ error: 'Missing Stripe signature header.' });
@@ -401,12 +407,11 @@ async function startServer() {
     try {
       event = stripe.webhooks.constructEvent(req.body, sig, stripeWebhookSecret);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Webhook signature verification failed';
-      return res.status(400).json({ error: message });
+      console.error('[stripe/webhook/signature]', err instanceof Error ? err.message : err);
+      return res.status(400).json({ error: 'Invalid webhook signature.' });
     }
 
     try {
-      const sbConf = getPublicSupabaseConfig();
       await processStripeWebhookEvent({
         event,
         stripe,
@@ -416,8 +421,8 @@ async function startServer() {
       });
       return res.status(200).json({ received: true, type: event.type });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Webhook processing failed';
-      return res.status(500).json({ error: message });
+      console.error('[stripe/webhook/process]', event.type, err instanceof Error ? err.message : err);
+      return res.status(500).json({ error: 'Webhook processing failed.' });
     }
   });
 
@@ -724,6 +729,12 @@ async function startServer() {
       return res.status(401).json({ error: 'Please sign in before starting your Pro subscription.' });
     }
 
+    const sbConf = getPublicSupabaseConfig();
+    if ((isProd || process.env.VERCEL === '1') && !sbConf.adminConfigured) {
+      console.error('[stripe/create-checkout-session] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in production.');
+      return res.status(503).json({ error: 'Subscription service temporarily unavailable.' });
+    }
+
     const rawCurrency =
       typeof req.body?.currency === 'string' && req.body.currency.trim()
         ? req.body.currency.trim().toUpperCase()
@@ -741,8 +752,7 @@ async function startServer() {
     }
     const { upperCurrency, lineItem } = lineItemResult;
 
-    const sbConf = getPublicSupabaseConfig();
-    const configuredTrialDays = resolveConfiguredTrialDays();
+    const configuredTrialDays = getTrialDays();
     const trialCheck = await hasUserUsedTrial({
       stripe,
       sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
@@ -834,8 +844,8 @@ async function startServer() {
         trialApplied: trialPeriodDays > 0,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to initialize Stripe Checkout';
-      return res.status(500).json({ error: message });
+      console.error('[stripe/create-checkout-session]', err instanceof Error ? err.message : err);
+      return res.status(500).json({ error: 'Unable to initialize checkout. Please try again.' });
     }
   });
 
@@ -858,6 +868,10 @@ async function startServer() {
     }
 
     const sbConf = getPublicSupabaseConfig();
+    if ((isProd || process.env.VERCEL === '1') && !sbConf.adminConfigured) {
+      console.error('[stripe/portal] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in production.');
+      return res.status(503).json({ error: 'Billing portal unavailable, contact support' });
+    }
     const customerId = await resolveStripeCustomerForUser({
       stripe,
       sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
@@ -876,7 +890,8 @@ async function startServer() {
         return_url: `${getSafeBaseUrl(req)}/`,
       });
       return res.json({ url: portalSession.url });
-    } catch {
+    } catch (err) {
+      console.error('[stripe/portal]', err instanceof Error ? err.message : err);
       return res.status(503).json({ error: 'Billing portal unavailable, contact support' });
     }
   });
