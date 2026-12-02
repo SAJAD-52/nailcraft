@@ -401,13 +401,46 @@ export const Analytics = {
     firePinterest('initiatecheckout', { value, currency: cfg.code });
   },
 
-  trackPurchase(currency: CurrencyCode, sessionId?: string): void {
+  trackStartTrial(currency: CurrencyCode, sessionId?: string): void {
     if (typeof window !== 'undefined' && sessionId) {
+      try {
+        const key = `trial:${sessionId}`;
+        const raw = window.sessionStorage.getItem(TRACKED_PURCHASES_KEY);
+        const list = raw ? (JSON.parse(raw) as string[]) : [];
+        if (list.includes(key)) return;
+        window.sessionStorage.setItem(TRACKED_PURCHASES_KEY, JSON.stringify([...list, key]));
+      } catch {
+        // Ignore storage error
+      }
+    }
+    const cfg = CURRENCIES[currency] || CURRENCIES.USD;
+    const value = cfg.proNumeric;
+    const contentName = 'Ime Beauty Pro 5-Day Trial';
+    fireFbq(
+      'StartTrial',
+      {
+        value,
+        predicted_ltv: value,
+        currency: cfg.code,
+        content_name: contentName,
+      },
+      sessionId
+    );
+    fireGtag('start_trial', {
+      transaction_id: sessionId,
+      value,
+      currency: cfg.code,
+    });
+    fireTiktok('StartTrial', { value, currency: cfg.code });
+  },
+
+  trackPurchase(currency: CurrencyCode, invoiceId?: string): void {
+    if (typeof window !== 'undefined' && invoiceId) {
       try {
         const raw = window.sessionStorage.getItem(TRACKED_PURCHASES_KEY);
         const list = raw ? (JSON.parse(raw) as string[]) : [];
-        if (list.includes(sessionId)) return;
-        window.sessionStorage.setItem(TRACKED_PURCHASES_KEY, JSON.stringify([...list, sessionId]));
+        if (list.includes(invoiceId)) return;
+        window.sessionStorage.setItem(TRACKED_PURCHASES_KEY, JSON.stringify([...list, invoiceId]));
       } catch {
         // Ignore storage error
       }
@@ -422,14 +455,14 @@ export const Analytics = {
         currency: cfg.code,
         content_name: contentName,
       },
-      sessionId
+      invoiceId
     );
     fireGtag('purchase', {
-      transaction_id: sessionId,
+      transaction_id: invoiceId,
       value,
       currency: cfg.code,
     });
     fireTiktok('CompletePayment', { value, currency: cfg.code });
-    firePinterest('checkout', { value, currency: cfg.code, order_id: sessionId });
+    firePinterest('checkout', { value, currency: cfg.code, order_id: invoiceId });
   },
 };

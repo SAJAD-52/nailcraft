@@ -1,5 +1,7 @@
 import React from 'react';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { CurrencyCode } from '../types/studio';
+import { CURRENCIES } from '../utils/currency';
 
 export type LegalSlug = 'privacy' | 'terms' | 'refunds' | 'cookies';
 
@@ -22,6 +24,7 @@ export function parseLegalSlugFromPath(pathname: string): LegalSlug | null {
 interface LegalPageProps {
   slug: LegalSlug;
   brandName: string;
+  currency?: CurrencyCode;
   onNavigateLegal: (slug: LegalSlug) => void;
   onBackHome: () => void;
   onOpenCookieSettings?: () => void;
@@ -38,11 +41,14 @@ const TABS: Array<{ slug: LegalSlug; label: string; href: string }> = [
 export const LegalPage: React.FC<LegalPageProps> = ({
   slug,
   brandName,
+  currency = 'USD',
   onNavigateLegal,
   onBackHome,
   onOpenCookieSettings,
   onOpenAccount,
 }) => {
+  const priceDisplay = (CURRENCIES[currency] || CURRENCIES.USD).proPriceFormatted;
+  const trialDisclosure = `Start 5 days free, then ${priceDisplay}/month. Renews automatically until cancelled. Cancel anytime in Account > Manage subscription.`;
   const handleTabClick = (e: React.MouseEvent<HTMLAnchorElement>, target: LegalSlug) => {
     e.preventDefault();
     onNavigateLegal(target);
@@ -176,12 +182,15 @@ export const LegalPage: React.FC<LegalPageProps> = ({
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-display text-xl font-semibold text-[#1E1818]">3. Subscriptions, Auto-Renewal &amp; Cancellation</h2>
-              <p>
-                {brandName} Pro is offered as a recurring monthly subscription billed in advance through Stripe. By subscribing, you authorize recurring automatic charges at the stated plan rate until you cancel.
+              <h2 className="font-display text-xl font-semibold text-[#1E1818]">3. Subscriptions, 5-Day Trial, Auto-Renewal &amp; Cancellation</h2>
+              <p className="font-medium text-[#1E1818]">
+                {trialDisclosure}
               </p>
               <p>
-                You can cancel, switch plans, or update your payment method at any time through the Stripe billing portal available inside your Account panel. Cancellation stops future renewals immediately while keeping Pro access active until the end of your current paid billing period.
+                {brandName} Pro is offered as a recurring monthly subscription billed through Stripe. New eligible accounts receive a single 5-day free trial with a valid payment method required upfront; if not cancelled before the trial ends, billing continues automatically on a monthly cycle until cancelled.
+              </p>
+              <p>
+                You can cancel or update your payment method at any time via <strong>Account &gt; Manage subscription</strong> (Stripe Billing Portal). Cancelling during your 5-day trial prevents the first charge and ends Pro access when the trial concludes; cancelling a paid period stops future renewals while keeping Pro access active until the end of your current paid billing period.
               </p>
             </section>
 
@@ -203,9 +212,12 @@ export const LegalPage: React.FC<LegalPageProps> = ({
             </header>
 
             <section className="space-y-2">
-              <h2 className="font-display text-xl font-semibold text-[#1E1818]">1. Cancel Anytime via Billing Portal</h2>
+              <h2 className="font-display text-xl font-semibold text-[#1E1818]">1. 5-Day Free Trial &amp; Cancel Anytime via Billing Portal</h2>
+              <p className="font-medium text-[#1E1818]">
+                {trialDisclosure}
+              </p>
               <p>
-                All Pro subscriptions renew automatically on a monthly cycle and may be cancelled at any time from your Account modal via the Stripe Billing Portal. After cancelling, you retain full Pro access through the end of the billing cycle you have already paid for, and no further charges will occur.
+                All Pro subscriptions renew automatically on a monthly cycle after the 5-day free trial and may be cancelled at any time from <strong>Account &gt; Manage subscription</strong> via the Stripe Billing Portal. Cancelling before the 5-day trial ends avoids any charge, and cancelling after a paid renewal stops all future charges while keeping Pro access through the end of the billing cycle you have already paid for.
               </p>
             </section>
 

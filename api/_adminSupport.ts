@@ -192,9 +192,9 @@ function maskSecret(secret: string): string {
 
 export function resolveTrialDays(): number {
   const raw = cleanEnvVal(process.env.STRIPE_TRIAL_DAYS);
-  if (!raw) return 7;
+  if (!raw) return 5;
   const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) return 7;
+  if (!Number.isFinite(parsed)) return 5;
   return Math.max(0, Math.min(30, Math.floor(parsed)));
 }
 
@@ -408,8 +408,11 @@ export async function saveSiteSettings(
   }
 }
 
-export async function sendMetaCapiPurchase(params: {
+export type MetaCapiEventName = 'Purchase' | 'StartTrial';
+
+export async function sendMetaCapiEvent(params: {
   sbEnv: { url: string; serviceKey: string };
+  eventName: MetaCapiEventName;
   eventId: string;
   email?: string;
   currency: string;
@@ -446,7 +449,7 @@ export async function sendMetaCapiPurchase(params: {
         body: JSON.stringify({
           data: [
             {
-              event_name: 'Purchase',
+              event_name: params.eventName,
               event_time: Math.floor(Date.now() / 1000),
               event_id: params.eventId,
               action_source: 'website',
@@ -465,6 +468,20 @@ export async function sendMetaCapiPurchase(params: {
   } catch {
     // Non-blocking telemetry call
   }
+}
+
+export async function sendMetaCapiPurchase(params: {
+  sbEnv: { url: string; serviceKey: string };
+  eventId: string;
+  email?: string;
+  currency: string;
+  value: number;
+  clientIp?: string;
+  userAgent?: string;
+  fbclid?: string;
+  eventSourceUrl?: string;
+}): Promise<void> {
+  return sendMetaCapiEvent({ ...params, eventName: 'Purchase' });
 }
 
 function roundMoney(n: number): number {

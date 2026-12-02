@@ -13,12 +13,21 @@ import {
   isAdminEmail,
   listAdminUsers,
   loadSiteSettings,
-  resolveTrialDays,
   saveSiteSettings,
-  sendMetaCapiPurchase,
+  sendMetaCapiEvent,
   toPublicSiteSettings,
   validateSiteSettingsPatch,
 } from './api/_adminSupport.ts';
+import {
+  CURRENCY_AMOUNTS as STRIPE_CURRENCY_AMOUNTS,
+  fetchSupabaseProfile,
+  getSubscriptionTrialEndIso,
+  hasUserUsedTrial,
+  LocalUserSyncAdapter,
+  processStripeWebhookEvent,
+  resolveStripeCustomerForUser,
+  syncProfilePatchToSupabase,
+} from './api/_stripeSupport.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -223,6 +232,10 @@ interface ServerUserRecord {
   passwordHash: string;
   isPro: boolean;
   stripeCustomerId?: string;
+  stripeSubscriptionId?: string;
+  subscriptionStatus?: string;
+  trialUsed?: boolean;
+  trialEnd?: string | null;
   createdAt: string;
 }
 
@@ -411,9 +424,41 @@ function publicUserView(u: ServerUserRecord) {
     email: u.email,
     displayName: u.displayName,
     isPro: u.isPro,
+    subscriptionStatus: u.subscriptionStatus || (u.isPro ? 'active' : 'free'),
+    trialUsed: Boolean(u.trialUsed),
+    trialEnd: u.trialEnd ?? null,
     isDemo: false,
   };
 }
+
+const localUserSyncAdapter: LocalUserSyncAdapter = {
+  updateUser: (userId, email, customerId, patch) => {
+    const cleanEmail = email?.trim().toLowerCase();
+    let byCust: ServerUserRecord | undefined;
+    if (customerId) {
+      for (const u of usersById.values()) {
+        if (u.stripeCustomerId === customerId) {
+          byCust = u;
+          break;
+        }
+      }
+    }
+    const target =
+      (userId ? usersById.get(userId) : undefined) ||
+      (cleanEmail ? usersByEmail.get(cleanEmail) : undefined) ||
+      byCust;
+    if (!target) return;
+    if (typeof patch.isPro === 'boolean') target.isPro = patch.isPro;
+    if (patch.stripeCustomerId) target.stripeCustomerId = patch.stripeCustomerId;
+    if (patch.stripeSubscriptionId) target.stripeSubscriptionId = patch.stripeSubscriptionId;
+    if (patch.subscriptionStatus) target.subscriptionStatus = patch.subscriptionStatus;
+    if (patch.trialUsed === true) target.trialUsed = true;
+    if (patch.trialEnd !== undefined) target.trialEnd = patch.trialEnd;
+    usersById.set(target.id, target);
+    usersByEmail.set(target.email, target);
+    saveUserStore();
+  },
+};
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -440,7 +485,7 @@ async function startServer() {
   app.set('trust proxy', 1);
 
   // Stripe webhook requires raw body verification
-  app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), (req, res) => {
+  app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
     if (!stripe || !stripeWebhookSecret) {
       return res.status(400).json({ error: 'Stripe webhook not configured' });
     }
@@ -452,42 +497,14 @@ async function startServer() {
 
     try {
       const event = stripe.webhooks.constructEvent(req.body, sig, stripeWebhookSecret);
-      if (event.type === 'checkout.session.completed') {
-        const session = event.data.object as Stripe.Checkout.Session;
-        const userId = session.metadata?.userId;
-        const isPaidOrTrial =
-          session.payment_status === 'paid' ||
-          (session.status === 'complete' &&
-            session.mode === 'subscription' &&
-            session.payment_status === 'no_payment_required');
-        if (isPaidOrTrial) {
-          if (userId && usersById.has(userId)) {
-            const user = usersById.get(userId)!;
-            user.isPro = true;
-            if (typeof session.customer === 'string') {
-              user.stripeCustomerId = session.customer;
-            }
-            saveUserStore();
-          }
-          if (userId && userId !== 'guest') {
-            void syncProToSupabaseRest(
-              userId,
-              typeof session.customer === 'string' ? session.customer : undefined
-            );
-          }
-          const sbConf = getPublicSupabaseConfig();
-          if (session.metadata?.marketingConsent === 'true') {
-            void sendMetaCapiPurchase({
-              sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
-              eventId: session.id,
-              email: session.customer_details?.email || session.customer_email || undefined,
-              currency: (session.currency || 'usd').toUpperCase(),
-              value: (session.amount_total || 499) / 100,
-              fbclid: session.metadata?.fbclid || undefined,
-            });
-          }
-        }
-      }
+      const sbConf = getPublicSupabaseConfig();
+      await processStripeWebhookEvent({
+        event,
+        stripe,
+        sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+        localUsers: localUserSyncAdapter,
+        baseUrl: getSafeBaseUrl(req),
+      });
       return res.status(200).json({ received: true, type: event.type });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Webhook verification failed';
@@ -687,18 +704,48 @@ async function startServer() {
     return res.json({ ok: true });
   });
 
-  app.get('/api/auth/me', (req, res) => {
-    const user = getAuthenticatedUser(req);
+  app.get('/api/auth/me', async (req, res) => {
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const cookieUser = getAuthenticatedUser(req);
+    const sbActor = !cookieUser && bearerToken ? await verifySupabaseAccessToken(bearerToken) : null;
     const paidPro = hasVerifiedProReceipt(req);
-    if (!user) {
+
+    if (!cookieUser && !sbActor) {
       if (paidPro) {
         return res.json({ user: null, paidPro: true });
       }
       return res.status(401).json({ error: 'Not authenticated' });
     }
+
+    const sbConf = getPublicSupabaseConfig();
+    const profile = await fetchSupabaseProfile(
+      { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+      { userId: cookieUser?.id || sbActor?.id, email: cookieUser?.email || sbActor?.email }
+    );
+
+    const user: ServerUserRecord = cookieUser || {
+      id: sbActor!.id,
+      email: sbActor!.email,
+      displayName: profile?.display_name || sbActor!.email.split('@')[0],
+      passwordSalt: '',
+      passwordHash: '',
+      isPro: false,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (profile) {
+      user.isPro = Boolean(profile.is_pro || profile.subscription_status === 'trialing' || profile.subscription_status === 'active');
+      user.subscriptionStatus = profile.subscription_status || (user.isPro ? 'active' : 'free');
+      user.trialUsed = Boolean(profile.trial_used || profile.stripe_subscription_id);
+      user.trialEnd = profile.trial_end ?? null;
+      if (profile.stripe_customer_id) user.stripeCustomerId = profile.stripe_customer_id;
+      if (profile.stripe_subscription_id) user.stripeSubscriptionId = profile.stripe_subscription_id;
+    }
+
     if (paidPro && !user.isPro) {
       user.isPro = true;
-      saveUserStore();
+      if (cookieUser) saveUserStore();
     }
     return res.json({ user: publicUserView(user), paidPro: user.isPro });
   });
@@ -756,7 +803,7 @@ async function startServer() {
     return res.json({ ok: true });
   });
 
-  // Stripe Checkout Session Creation (never grants Pro without real Stripe payment)
+  // Stripe Checkout Session Creation (5-day card-required trial + one trial per user)
   app.post('/api/stripe/create-checkout-session', async (req, res) => {
     if (!isSameOriginOrAjax(req)) {
       return res.status(403).json({ error: 'Forbidden' });
@@ -768,13 +815,34 @@ async function startServer() {
       });
     }
 
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const authUser = getAuthenticatedUser(req);
+    const sbUser = !authUser && bearerToken ? await verifySupabaseAccessToken(bearerToken) : null;
+
     const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'USD';
     const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().slice(0, 120) : '';
-    const validEmail = authUser?.email || (EMAIL_RE.test(rawEmail) ? rawEmail : undefined);
-    const userId = authUser?.id || (typeof req.body?.userId === 'string' ? req.body.userId.trim().slice(0, 64) : 'guest');
-    const pricing = CURRENCY_AMOUNTS[rawCurrency] ?? CURRENCY_AMOUNTS.USD;
-    const trialDays = resolveTrialDays();
+    const validEmail = authUser?.email || sbUser?.email || (EMAIL_RE.test(rawEmail) ? rawEmail : undefined);
+    const userId =
+      authUser?.id ||
+      sbUser?.id ||
+      (typeof req.body?.userId === 'string' ? req.body.userId.trim().slice(0, 64) : 'guest');
+    const pricing = STRIPE_CURRENCY_AMOUNTS[rawCurrency] ?? CURRENCY_AMOUNTS.USD;
+
+    const sbConf = getPublicSupabaseConfig();
+    const configuredTrialDays = Number(process.env.STRIPE_TRIAL_DAYS || 0);
+    const trialCheck = await hasUserUsedTrial({
+      stripe,
+      sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+      userId,
+      email: validEmail,
+      localTrialUsed: authUser?.trialUsed,
+      localSubscriptionId: authUser?.stripeSubscriptionId,
+    });
+    const trialPeriodDays =
+      !trialCheck.used && Number.isFinite(configuredTrialDays) && configuredTrialDays > 0
+        ? Math.floor(configuredTrialDays)
+        : 0;
 
     try {
       const baseUrl = getSafeBaseUrl(req);
@@ -813,19 +881,57 @@ async function startServer() {
       const fbclid = typeof attr.fbclid === 'string' ? attr.fbclid.slice(0, 120) : '';
       const marketingConsent = req.body?.marketingConsent === true ? 'true' : 'false';
 
+      let reusableCustomerId: string | undefined;
+      if (trialCheck.existingCustomerId) {
+        try {
+          const cust = await stripe.customers.retrieve(trialCheck.existingCustomerId);
+          if (!('deleted' in cust && cust.deleted)) {
+            reusableCustomerId = cust.id;
+          }
+        } catch {
+          reusableCustomerId = undefined;
+        }
+      }
+
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
         locale: stripeLocale,
         allow_promotion_codes: true,
         billing_address_collection: 'auto',
-        customer_email: validEmail,
+        payment_method_collection: 'always',
+        ...(reusableCustomerId ? { customer: reusableCustomerId } : { customer_email: validEmail }),
         line_items: [lineItem],
-        ...(trialDays > 0 ? { subscription_data: { trial_period_days: trialDays } } : {}),
+        ...(trialPeriodDays > 0
+          ? {
+              subscription_data: {
+                trial_period_days: trialPeriodDays,
+                trial_settings: {
+                  end_behavior: {
+                    missing_payment_method: 'cancel',
+                  },
+                },
+                metadata: {
+                  userId,
+                  marketingConsent,
+                  ...(fbclid ? { fbclid } : {}),
+                },
+              },
+            }
+          : {
+              subscription_data: {
+                metadata: {
+                  userId,
+                  marketingConsent,
+                  ...(fbclid ? { fbclid } : {}),
+                },
+              },
+            }),
         metadata: {
           userId,
           plan: 'pro_monthly',
           currency: rawCurrency,
           marketingConsent,
+          trialApplied: trialPeriodDays > 0 ? 'true' : 'false',
           ...(utmSource ? { utmSource } : {}),
           ...(utmCampaign ? { utmCampaign } : {}),
           ...(fbclid ? { fbclid } : {}),
@@ -834,9 +940,57 @@ async function startServer() {
         cancel_url: `${baseUrl}/?checkout=canceled`,
       });
 
-      return res.json({ mode: 'stripe', url: session.url, sessionId: session.id });
+      return res.json({
+        mode: 'stripe',
+        url: session.url,
+        sessionId: session.id,
+        trialApplied: trialPeriodDays > 0,
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to initialize Stripe Checkout';
+      return res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/stripe/portal', async (req, res) => {
+    if (!isSameOriginOrAjax(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    if (!stripe) {
+      return res.status(503).json({ error: 'Stripe is not configured on this server.' });
+    }
+
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const serverUser = getAuthenticatedUser(req);
+    const sbUser = bearerToken ? await verifySupabaseAccessToken(bearerToken) : null;
+    const actor = serverUser || sbUser;
+
+    if (!actor) {
+      return res.status(401).json({ error: 'Please sign in to manage your subscription.' });
+    }
+
+    const sbConf = getPublicSupabaseConfig();
+    const customerId = await resolveStripeCustomerForUser({
+      stripe,
+      sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+      userId: actor.id,
+      email: actor.email,
+      localCustomerId: serverUser?.stripeCustomerId,
+    });
+
+    if (!customerId) {
+      return res.status(404).json({ error: 'No billing profile found for your account yet.' });
+    }
+
+    try {
+      const portalSession = await stripe.billingPortal.sessions.create({
+        customer: customerId,
+        return_url: `${getSafeBaseUrl(req)}/`,
+      });
+      return res.json({ url: portalSession.url });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to open billing portal';
       return res.status(500).json({ error: message });
     }
   });
@@ -848,16 +1002,31 @@ async function startServer() {
     }
 
     try {
-      const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['subscription'] });
+      const session = await stripe.checkout.sessions.retrieve(sessionId, {
+        expand: ['subscription', 'invoice'],
+      });
       const subObj =
         typeof session.subscription === 'object' && session.subscription
           ? (session.subscription as Stripe.Subscription)
           : null;
+      const invObj =
+        typeof session.invoice === 'object' && session.invoice
+          ? (session.invoice as Stripe.Invoice)
+          : null;
+
+      const subStatus = subObj?.status || (session.payment_status === 'no_payment_required' ? 'trialing' : 'active');
+      const isTrial =
+        subStatus === 'trialing' ||
+        (session.mode === 'subscription' && session.payment_status === 'no_payment_required');
       const subActive = subObj ? subObj.status === 'active' || subObj.status === 'trialing' : false;
       const active =
         session.payment_status === 'paid' ||
         (session.status === 'complete' &&
           (subActive || (session.mode === 'subscription' && session.payment_status === 'no_payment_required')));
+
+      const trialEndIso = getSubscriptionTrialEndIso(subObj);
+      const invoiceId = invObj?.id || (typeof session.invoice === 'string' ? session.invoice : undefined);
+      const amountPaid = invObj?.amount_paid ?? session.amount_total ?? 0;
 
       if (active) {
         const authUser = getAuthenticatedUser(req);
@@ -884,8 +1053,14 @@ async function startServer() {
 
         if (target) {
           target.isPro = true;
+          target.subscriptionStatus = subStatus;
+          if (isTrial) target.trialUsed = true;
+          if (trialEndIso) target.trialEnd = trialEndIso;
           if (typeof session.customer === 'string') {
             target.stripeCustomerId = session.customer;
+          }
+          if (subObj?.id) {
+            target.stripeSubscriptionId = subObj.id;
           }
           usersById.set(target.id, target);
           usersByEmail.set(target.email, target);
@@ -893,25 +1068,57 @@ async function startServer() {
           cookiesToSet.push(buildCookieString(SESSION_COOKIE_NAME, signSessionToken(target), 60 * 60 * 24 * 14));
         }
 
-        await syncProToSupabaseRest(
-          resolvedUserId,
-          typeof session.customer === 'string' ? session.customer : undefined,
-          sessionEmail || undefined
+        const sbConf = getPublicSupabaseConfig();
+        await syncProfilePatchToSupabase(
+          { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+          {
+            userId: resolvedUserId,
+            email: sessionEmail || undefined,
+            customerId: typeof session.customer === 'string' ? session.customer : undefined,
+            subscriptionId: subObj?.id,
+          },
+          {
+            is_pro: true,
+            stripe_customer_id: typeof session.customer === 'string' ? session.customer : undefined,
+            stripe_subscription_id: subObj?.id,
+            subscription_status: subStatus,
+            ...(isTrial ? { trial_used: true, trial_end: trialEndIso } : {}),
+            preferred_currency: (session.metadata?.currency || session.currency || 'USD').toUpperCase(),
+          }
         );
 
-        const sbConf = getPublicSupabaseConfig();
+        // Fire StartTrial (not Purchase) when subscription starts with a trial;
+        // Paid invoices fire Purchase via invoice.paid / invoiceId dedup.
         if (session.metadata?.marketingConsent === 'true') {
-          void sendMetaCapiPurchase({
-            sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
-            eventId: session.id,
-            email: sessionEmail || undefined,
-            currency: (session.currency || 'usd').toUpperCase(),
-            value: (session.amount_total || 499) / 100,
-            clientIp: req.ip,
-            userAgent: req.get('user-agent') || undefined,
-            fbclid: session.metadata?.fbclid || undefined,
-            eventSourceUrl: getSafeBaseUrl(req),
-          });
+          const currencyUpper = (session.metadata?.currency || session.currency || 'USD').toUpperCase();
+          const cfg = STRIPE_CURRENCY_AMOUNTS[currencyUpper] ?? CURRENCY_AMOUNTS.USD;
+          if (isTrial) {
+            void sendMetaCapiEvent({
+              sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+              eventName: 'StartTrial',
+              eventId: session.id,
+              email: sessionEmail || undefined,
+              currency: currencyUpper,
+              value: cfg.unitAmount / 100,
+              clientIp: req.ip,
+              userAgent: req.get('user-agent') || undefined,
+              fbclid: session.metadata?.fbclid || undefined,
+              eventSourceUrl: getSafeBaseUrl(req),
+            });
+          } else if (amountPaid > 0 && invoiceId) {
+            void sendMetaCapiEvent({
+              sbEnv: { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+              eventName: 'Purchase',
+              eventId: invoiceId,
+              email: sessionEmail || undefined,
+              currency: currencyUpper,
+              value: amountPaid / 100,
+              clientIp: req.ip,
+              userAgent: req.get('user-agent') || undefined,
+              fbclid: session.metadata?.fbclid || undefined,
+              eventSourceUrl: getSafeBaseUrl(req),
+            });
+          }
         }
 
         if (cookiesToSet.length > 0) {
@@ -921,6 +1128,12 @@ async function startServer() {
 
       return res.json({
         active,
+        isTrial,
+        subscriptionStatus: subStatus,
+        trialEnd: trialEndIso,
+        invoiceId,
+        amountPaid,
+        currency: (session.currency || 'usd').toUpperCase(),
         status: session.status,
         paymentStatus: session.payment_status,
         customerId: session.customer,
@@ -944,13 +1157,27 @@ async function startServer() {
       return res.status(401).json({ isPro: false, error: 'Not authenticated' });
     }
 
-    const receiptActive = hasVerifiedProReceipt(req) || Boolean(serverUser?.isPro);
+    const sbConf = getPublicSupabaseConfig();
+    const profile = await fetchSupabaseProfile(
+      { url: sbConf.supabaseUrl, serviceKey: sbConf.serviceKey },
+      { userId, email }
+    );
+
+    const receiptActive =
+      hasVerifiedProReceipt(req) ||
+      Boolean(serverUser?.isPro) ||
+      Boolean(profile?.is_pro || profile?.subscription_status === 'trialing' || profile?.subscription_status === 'active');
     const stripeMatch = receiptActive
-      ? { active: true, customerId: serverUser?.stripeCustomerId }
+      ? { active: true, customerId: serverUser?.stripeCustomerId || profile?.stripe_customer_id || undefined }
       : await findActiveStripePro(stripe, email || undefined, userId);
 
     if (!stripeMatch.active) {
-      return res.json({ isPro: false });
+      return res.json({
+        isPro: false,
+        subscriptionStatus: profile?.subscription_status || 'free',
+        trialUsed: Boolean(profile?.trial_used || profile?.stripe_subscription_id),
+        trialEnd: profile?.trial_end ?? null,
+      });
     }
 
     if (serverUser) {
@@ -961,9 +1188,17 @@ async function startServer() {
       saveUserStore();
     }
 
-    await syncProToSupabaseRest(userId, stripeMatch.customerId, email || undefined);
+    if (!profile?.is_pro) {
+      await syncProToSupabaseRest(userId, stripeMatch.customerId, email || undefined);
+    }
 
-    return res.json({ isPro: true, customerId: stripeMatch.customerId });
+    return res.json({
+      isPro: true,
+      customerId: stripeMatch.customerId,
+      subscriptionStatus: profile?.subscription_status || 'active',
+      trialUsed: Boolean(profile?.trial_used || profile?.stripe_subscription_id),
+      trialEnd: profile?.trial_end ?? null,
+    });
   });
 
   async function requireAdminActor(req: express.Request): Promise<{ id: string; email: string } | null> {

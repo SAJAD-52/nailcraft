@@ -250,7 +250,7 @@ export default function App({
   const [language, setLanguage] = useState<LanguageCode>(initialLanguage);
   const [currency, setCurrency] = useState<CurrencyCode>(initialCurrency);
   const [localeBundle, setLocaleBundle] = useState<LocaleBundle>(initialLocaleBundle);
-  const [trialDays, setTrialDays] = useState<number>(7);
+  const [trialDays, setTrialDays] = useState<number>(5);
   const [paywallNotice, setPaywallNotice] = useState<string | null>(null);
 
   const initialAdStudio = useMemo(() => {
@@ -319,6 +319,10 @@ export default function App({
   const [lookbook, setLookbook] = useState<LookbookItem[]>([]);
   const [beautySessions, setBeautySessions] = useState<BeautySessionItem[]>([]);
   const [dismissed24hBanner, setDismissed24hBanner] = useState<boolean>(false);
+  const [dismissedTrialBanner, setDismissedTrialBanner] = useState<boolean>(false);
+  const [portalBusy, setPortalBusy] = useState<boolean>(false);
+  const [portalUrl, setPortalUrl] = useState<string | null>(null);
+  const [portalError, setPortalError] = useState<string | null>(null);
 
   const [savedSignaturePerfume, setSavedSignaturePerfume] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -493,15 +497,52 @@ export default function App({
           if (verified.active && mounted) {
             setIsPro(true);
             const cfg = CURRENCIES[currency] || CURRENCIES.USD;
-            const purchaseVal = cfg.proNumeric;
-            Analytics.trackPurchase(currency, sid);
-            track('Purchase', { currency, value: purchaseVal, event_id: sid });
+            if (verified.isTrial) {
+              Analytics.trackStartTrial(currency, sid);
+              track('StartTrial', { currency, value: cfg.proNumeric, event_id: sid });
+            } else if ((verified.amountPaid ?? 0) > 0 && verified.invoiceId) {
+              const paidVal = verified.amountPaid ? verified.amountPaid / 100 : cfg.proNumeric;
+              Analytics.trackPurchase(currency, verified.invoiceId);
+              track('Purchase', { currency, value: paidVal, event_id: verified.invoiceId });
+            }
             if (currSession) {
-              setSession({ ...currSession, isPro: true });
+              setSession({
+                ...currSession,
+                isPro: true,
+                subscriptionStatus: verified.subscriptionStatus || (verified.isTrial ? 'trialing' : 'active'),
+                trialEnd: verified.trialEnd ?? null,
+                trialUsed: verified.isTrial ? true : currSession.trialUsed,
+              });
             }
           }
         }
         window.history.replaceState({}, '', window.location.pathname);
+      } else if (params.get('portal') === '1' || params.get('open_portal') === '1') {
+        window.history.replaceState({}, '', window.location.pathname);
+        if (currSession) {
+          const portalRes = await StripeService.createPortalSession();
+          if (mounted) {
+            if (portalRes.url) {
+              let inIframe = false;
+              try {
+                inIframe = window.self !== window.top;
+              } catch {
+                inIframe = true;
+              }
+              if (inIframe) {
+                setPortalUrl(portalRes.url);
+                setAccountModalOpen(true);
+              } else {
+                window.location.assign(portalRes.url);
+              }
+            } else {
+              setPortalError(portalRes.error || 'Unable to open billing portal.');
+              setAccountModalOpen(true);
+            }
+          }
+        } else {
+          setAccountModalOpen(true);
+        }
       }
 
       const uid = currSession?.id;
@@ -918,11 +959,22 @@ export default function App({
         triggerTactile(16);
         setIsPro(true);
         const cfg = CURRENCIES[currency] || CURRENCIES.USD;
-        const value = cfg.proNumeric;
-        Analytics.trackPurchase(currency, sessionId);
-        track('Purchase', { currency, value, event_id: sessionId });
+        if (verified.isTrial) {
+          Analytics.trackStartTrial(currency, sessionId);
+          track('StartTrial', { currency, value: cfg.proNumeric, event_id: sessionId });
+        } else if ((verified.amountPaid ?? 0) > 0 && verified.invoiceId) {
+          const paidVal = verified.amountPaid ? verified.amountPaid / 100 : cfg.proNumeric;
+          Analytics.trackPurchase(currency, verified.invoiceId);
+          track('Purchase', { currency, value: paidVal, event_id: verified.invoiceId });
+        }
         if (session) {
-          setSession({ ...session, isPro: true });
+          setSession({
+            ...session,
+            isPro: true,
+            subscriptionStatus: verified.subscriptionStatus || (verified.isTrial ? 'trialing' : 'active'),
+            trialEnd: verified.trialEnd ?? null,
+            trialUsed: verified.isTrial ? true : session.trialUsed,
+          });
         }
         setPendingCheckoutSession(null);
         setUpgradeModalOpen(false);
@@ -933,6 +985,34 @@ export default function App({
     },
     [session, currency]
   );
+
+  const handleManageSubscription = useCallback(async () => {
+    setPortalBusy(true);
+    setPortalError(null);
+    setPortalUrl(null);
+    const res = await StripeService.createPortalSession();
+    setPortalBusy(false);
+
+    if (res.error || !res.url) {
+      setPortalError(res.error || 'Unable to open billing portal right now.');
+      setAccountModalOpen(true);
+      return;
+    }
+
+    let inIframe = false;
+    try {
+      inIframe = window.self !== window.top;
+    } catch {
+      inIframe = true;
+    }
+
+    if (inIframe) {
+      setPortalUrl(res.url);
+      setAccountModalOpen(true);
+    } else {
+      window.location.assign(res.url);
+    }
+  }, []);
 
   const syncUserSessionData = async (nextSession: UserSession) => {
     setSession(nextSession);
@@ -1370,6 +1450,13 @@ export default function App({
 
   const priceFormatted = CURRENCIES[currency].proPriceFormatted;
   const isLoggedInPro = Boolean(session && isPro);
+  const trialEligible = trialDays > 0 && !session?.trialUsed;
+  const isTrialEndingIn24h = useMemo(() => {
+    if (session?.subscriptionStatus !== 'trialing' || !session?.trialEnd) return false;
+    const endMs = new Date(session.trialEnd).getTime();
+    const diffMs = endMs - Date.now();
+    return Number.isFinite(endMs) && diffMs > 0 && diffMs <= 24 * 60 * 60 * 1000;
+  }, [session?.subscriptionStatus, session?.trialEnd]);
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#FAF8F7] text-[#1E1818]">
@@ -1663,6 +1750,31 @@ export default function App({
               </button>
             )}
 
+            {/* Last 24 Hours Free-Trial Pre-Charge Reminder Banner */}
+            {isTrialEndingIn24h && !dismissedTrialBanner && (
+              <div className="w-full bg-[#1E1818] text-[#FAF8F7] px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs border-b border-[#322929]">
+                <span>
+                  Your trial ends tomorrow. You will be charged <strong className="text-[#E3C58E]">{priceFormatted}</strong>.
+                </span>
+                <button
+                  type="button"
+                  disabled={portalBusy}
+                  onClick={() => void handleManageSubscription()}
+                  className="underline font-semibold text-[#E3C58E] hover:text-white transition-colors"
+                >
+                  Manage subscription
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedTrialBanner(true)}
+                  aria-label="Dismiss trial reminder"
+                  className="p-0.5 text-white/70 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* Global 24-Hour Urgent Session Reminder Bar */}
             {urgent24hSessions.length > 0 && !dismissed24hBanner && view !== 'vault' && (
               <div className="w-full bg-[#8C3B4D] text-white px-4 py-1.5 flex items-center justify-center gap-3 text-[11px]">
@@ -1782,6 +1894,7 @@ export default function App({
             language={language}
             currency={currency}
             trialDays={trialDays}
+            trialEligible={trialEligible}
             isPro={isLoggedInPro}
             dir={dir}
             t={t}
@@ -1809,6 +1922,7 @@ export default function App({
           <LegalPage
             slug={legalSlug}
             brandName={studio.brandName}
+            currency={currency}
             onNavigateLegal={navigateLegal}
             onBackHome={navigateLanding}
             onOpenCookieSettings={() => setConsentManageOpen(true)}
@@ -2250,6 +2364,7 @@ export default function App({
             customTriggerLabel={customTriggerLabel}
             currency={currency}
             trialDays={trialDays}
+            trialEligible={trialEligible}
             isLoading={checkoutBusy}
             checkoutSession={pendingCheckoutSession}
             checkoutError={checkoutError}
@@ -2279,13 +2394,21 @@ export default function App({
             session={session}
             isPro={isLoggedInPro}
             usage={usage}
-            onClose={() => setAccountModalOpen(false)}
+            portalBusy={portalBusy}
+            portalUrl={portalUrl}
+            portalError={portalError}
+            onClose={() => {
+              setAccountModalOpen(false);
+              setPortalUrl(null);
+              setPortalError(null);
+            }}
             onChangeBrandName={(brandName) => setStudio((s) => ({ ...s, brandName }))}
             onRegister={handleRegister}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
             onDeleteAccount={handleDeleteAccount}
             onOpenUpgrade={openPricingModal}
+            onManageSubscription={handleManageSubscription}
             onOpenAdmin={() => setAdminModalOpen(true)}
             t={t}
           />

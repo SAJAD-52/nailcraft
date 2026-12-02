@@ -10,6 +10,7 @@ interface UpgradeModalProps {
   customTriggerLabel?: string | null;
   currency: CurrencyCode;
   trialDays: number;
+  trialEligible?: boolean;
   isLoading: boolean;
   checkoutSession: { url: string; sessionId: string } | null;
   checkoutError: string | null;
@@ -26,6 +27,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   customTriggerLabel,
   currency,
   trialDays,
+  trialEligible = true,
   isLoading,
   checkoutSession,
   checkoutError,
@@ -148,9 +150,9 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
             <div className="flex items-baseline justify-between gap-3 pb-4 border-b border-[#E8E2E0]">
               <div>
                 <span className="text-sm font-semibold text-[#1E1818]">{t.upgradeModal.planName}</span>
-                {trialDays > 0 && (
+                {trialEligible && trialDays > 0 && (
                   <p className="text-[11px] font-semibold text-[#8C3B4D] mt-0.5">
-                    {trialDays}-day free trial · Cancel anytime
+                    5-day free trial · Cancel anytime
                   </p>
                 )}
               </div>
@@ -207,7 +209,12 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
               )}
             </div>
           ) : (
-            <div className="pt-1 space-y-2">
+            <div className="pt-1 space-y-2.5">
+              <p className="text-center text-xs text-[#4B413F] leading-relaxed px-1">
+                {trialEligible && trialDays > 0
+                  ? `Start 5 days free, then ${priceDisplay}/month. Renews automatically until cancelled. Cancel anytime in Account > Manage subscription.`
+                  : `${priceDisplay}/month. Renews automatically until cancelled. Cancel anytime in Account > Manage subscription.`}
+              </p>
               <button
                 type="button"
                 disabled={isLoading}
@@ -216,8 +223,8 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
               >
                 {isLoading
                   ? t.upgradeModal.preparingCheckout
-                  : trialDays > 0
-                    ? `Start ${trialDays}-day free trial · ${priceDisplay}${periodLabel}`
+                  : trialEligible && trialDays > 0
+                    ? 'Start 5-day free trial'
                     : `${t.upgradeModal.checkoutCta} · ${priceDisplay}${periodLabel}`}
               </button>
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#6B5E5B]">

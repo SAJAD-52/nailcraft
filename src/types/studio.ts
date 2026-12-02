@@ -135,6 +135,9 @@ export interface UserSession {
   email: string;
   displayName: string;
   isPro: boolean;
+  subscriptionStatus?: string;
+  trialEnd?: string | null;
+  trialUsed?: boolean;
   isDemo: boolean;
 }
 

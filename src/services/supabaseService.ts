@@ -147,13 +147,34 @@ export const SupabaseService = {
       const { data } = await sb.auth.getSession();
       const user = data.session?.user;
       if (user) {
-        const { data: profile } = await sb
+        let profile: {
+          display_name?: string | null;
+          is_pro?: boolean | null;
+          subscription_status?: string | null;
+          trial_end?: string | null;
+          trial_used?: boolean | null;
+          stripe_subscription_id?: string | null;
+        } | null = null;
+
+        const richRes = await sb
           .from('profiles')
-          .select('display_name, is_pro')
+          .select('display_name, is_pro, subscription_status, trial_end, trial_used, stripe_subscription_id')
           .eq('id', user.id)
           .maybeSingle();
 
-        const isPro = Boolean(profile?.is_pro);
+        if (!richRes.error) {
+          profile = richRes.data;
+        } else {
+          const basicRes = await sb
+            .from('profiles')
+            .select('display_name, is_pro, subscription_status')
+            .eq('id', user.id)
+            .maybeSingle();
+          profile = basicRes.data;
+        }
+
+        const subStatus = profile?.subscription_status || (profile?.is_pro ? 'active' : 'free');
+        const isPro = Boolean(profile?.is_pro || subStatus === 'trialing' || subStatus === 'active');
 
         return {
           session: {
@@ -161,6 +182,9 @@ export const SupabaseService = {
             email: user.email || '',
             displayName: profile?.display_name || user.email?.split('@')[0] || 'Studio Member',
             isPro,
+            subscriptionStatus: subStatus,
+            trialEnd: profile?.trial_end ?? null,
+            trialUsed: Boolean(profile?.trial_used || profile?.stripe_subscription_id),
             isDemo: false,
           },
           paidPro: isPro,
@@ -291,13 +315,34 @@ export const SupabaseService = {
       if (error || !data.user) {
         return { session: null, error: error?.message || 'Invalid email or password.' };
       }
-      const { data: profile } = await sb
+      let profile: {
+        display_name?: string | null;
+        is_pro?: boolean | null;
+        subscription_status?: string | null;
+        trial_end?: string | null;
+        trial_used?: boolean | null;
+        stripe_subscription_id?: string | null;
+      } | null = null;
+
+      const richRes = await sb
         .from('profiles')
-        .select('display_name, is_pro')
+        .select('display_name, is_pro, subscription_status, trial_end, trial_used, stripe_subscription_id')
         .eq('id', data.user.id)
         .maybeSingle();
 
-      const isPro = Boolean(profile?.is_pro);
+      if (!richRes.error) {
+        profile = richRes.data;
+      } else {
+        const basicRes = await sb
+          .from('profiles')
+          .select('display_name, is_pro, subscription_status')
+          .eq('id', data.user.id)
+          .maybeSingle();
+        profile = basicRes.data;
+      }
+
+      const subStatus = profile?.subscription_status || (profile?.is_pro ? 'active' : 'free');
+      const isPro = Boolean(profile?.is_pro || subStatus === 'trialing' || subStatus === 'active');
 
       return {
         session: {
@@ -305,6 +350,9 @@ export const SupabaseService = {
           email: cleanEmail,
           displayName: profile?.display_name || cleanEmail.split('@')[0],
           isPro,
+          subscriptionStatus: subStatus,
+          trialEnd: profile?.trial_end ?? null,
+          trialUsed: Boolean(profile?.trial_used || profile?.stripe_subscription_id),
           isDemo: false,
         },
       };

@@ -9,6 +9,7 @@ export type TrackEventMap = {
   CompleteRegistration: Record<string, never>;
   Lead: { source: string };
   InitiateCheckout: { currency: string; value: number };
+  StartTrial: { currency: string; value: number; event_id: string };
   Purchase: { currency: string; value: number; event_id: string };
 };
 
@@ -148,12 +149,28 @@ export function track<K extends TrackEventName>(
       break;
     }
 
+    case 'StartTrial': {
+      const eventId = String(params.event_id || '');
+      if (!eventId || isDuplicatePurchase(`trial:${eventId}`)) return;
+      const currency = String(params.currency || 'USD').toUpperCase();
+      const value = Number(params.value) || 0;
+      sendMeta(
+        'track',
+        'StartTrial',
+        { currency, value, predicted_ltv: value, content_name: 'Ime Beauty Pro 5-Day Trial' },
+        eventId
+      );
+      sendGa4('start_trial', { transaction_id: eventId, currency, value });
+      sendTiktok('StartTrial', { currency, value, event_id: eventId });
+      break;
+    }
+
     case 'Purchase': {
       const eventId = String(params.event_id || '');
       if (!eventId || isDuplicatePurchase(eventId)) return;
       const currency = String(params.currency || 'USD').toUpperCase();
       const value = Number(params.value) || 0;
-      // Same event_id passed to Meta Pixel eventID and server Meta CAPI event_id for deduplication
+      // Same invoice event_id passed to Meta Pixel eventID and server Meta CAPI event_id for deduplication
       sendMeta(
         'track',
         'Purchase',

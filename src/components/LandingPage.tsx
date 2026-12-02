@@ -67,6 +67,7 @@ interface LandingPageProps {
   language: LanguageCode;
   currency: CurrencyCode;
   trialDays: number;
+  trialEligible?: boolean;
   isPro: boolean;
   dir: 'ltr' | 'rtl';
   t: TranslationDict;
@@ -171,6 +172,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   brandName,
   currency,
   trialDays,
+  trialEligible = true,
   isPro,
   dir,
   t,
@@ -957,7 +959,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <span>{copy.ctaProTitle}</span>
                     </h3>
                     <p className="text-xs text-[#E3C58E] mt-1">
-                      {trialDays > 0 ? `${trialDays}-day free trial · ` : ''}Cancel anytime
+                      {trialEligible && trialDays > 0 ? '5-day free trial · ' : ''}Cancel anytime
                     </p>
                   </div>
                   <div className="text-end shrink-0">
@@ -976,17 +978,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   ))}
                 </ul>
               </div>
-              <button
-                type="button"
-                onClick={isPro ? () => onEnterStudio('tech_card') : onOpenPricing}
-                className="w-full rounded-xl bg-[#8C3B4D] px-4 py-3 text-sm font-semibold text-white hover:bg-[#9E465A] transition-colors min-h-[46px]"
-              >
-                {isPro
-                  ? t.proActive
-                  : trialDays > 0
-                    ? `Start ${trialDays}-day free trial · ${priceDisplay}${priceSuffix}`
-                    : `${copy.ctaUpgradeBtn} · ${priceDisplay}${priceSuffix}`}
-              </button>
+              <div className="space-y-2.5">
+                {!isPro && (
+                  <p className="text-xs text-[#DDD3D0] leading-relaxed">
+                    {trialEligible && trialDays > 0
+                      ? `Start 5 days free, then ${priceDisplay}/month. Renews automatically until cancelled. Cancel anytime in Account > Manage subscription.`
+                      : `${priceDisplay}/month. Renews automatically until cancelled. Cancel anytime in Account > Manage subscription.`}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={isPro ? () => onEnterStudio('tech_card') : onOpenPricing}
+                  className="w-full rounded-xl bg-[#8C3B4D] px-4 py-3 text-sm font-semibold text-white hover:bg-[#9E465A] transition-colors min-h-[46px]"
+                >
+                  {isPro
+                    ? t.proActive
+                    : trialEligible && trialDays > 0
+                      ? 'Start 5-day free trial'
+                      : `${copy.ctaUpgradeBtn} · ${priceDisplay}${priceSuffix}`}
+                </button>
+              </div>
             </div>
           </div>
         </div>

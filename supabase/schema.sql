@@ -13,6 +13,9 @@ create table if not exists public.profiles (
   stripe_customer_id text,
   stripe_subscription_id text,
   subscription_status text default 'free',
+  trial_used boolean not null default false,
+  trial_end timestamptz,
+  trial_reminder_sent boolean not null default false,
   current_period_end timestamptz,
   created_at timestamptz default now(),
   updated_at timestamptz default now()

@@ -1,11 +1,28 @@
 import { AdAttribution } from './analytics';
 import { CurrencyCode, LanguageCode } from '../types/studio';
-import { getAuthToken } from './supabaseService';
+import { getActiveAccessToken } from './supabaseService';
 
 export interface CheckoutInitResponse {
   mode: 'stripe';
   url?: string;
   sessionId?: string;
+  trialApplied?: boolean;
+  error?: string;
+}
+
+export interface VerifyCheckoutResponse {
+  active: boolean;
+  isTrial?: boolean;
+  subscriptionStatus?: string;
+  trialEnd?: string | null;
+  invoiceId?: string;
+  amountPaid?: number;
+  currency?: string;
+  customerId?: string;
+}
+
+export interface PortalSessionResponse {
+  url?: string;
   error?: string;
 }
 
@@ -29,7 +46,7 @@ export const StripeService = {
     marketingConsent?: boolean;
   }): Promise<CheckoutInitResponse> {
     try {
-      const token = getAuthToken();
+      const token = await getActiveAccessToken();
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
@@ -60,9 +77,9 @@ export const StripeService = {
     }
   },
 
-  async verifyCheckoutSession(sessionId: string): Promise<{ active: boolean; customerId?: string }> {
+  async verifyCheckoutSession(sessionId: string): Promise<VerifyCheckoutResponse> {
     try {
-      const token = getAuthToken();
+      const token = await getActiveAccessToken();
       const headers: Record<string, string> = {};
       if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -71,13 +88,46 @@ export const StripeService = {
         headers,
       });
       if (!res.ok) return { active: false };
-      const data = await parseJson<{ active?: boolean; customerId?: string }>(res);
+      const data = await parseJson<VerifyCheckoutResponse>(res);
       return {
         active: Boolean(data?.active),
+        isTrial: Boolean(data?.isTrial),
+        subscriptionStatus: typeof data?.subscriptionStatus === 'string' ? data.subscriptionStatus : undefined,
+        trialEnd: typeof data?.trialEnd === 'string' ? data.trialEnd : null,
+        invoiceId: typeof data?.invoiceId === 'string' ? data.invoiceId : undefined,
+        amountPaid: typeof data?.amountPaid === 'number' ? data.amountPaid : undefined,
+        currency: typeof data?.currency === 'string' ? data.currency : undefined,
         customerId: typeof data?.customerId === 'string' ? data.customerId : undefined,
       };
     } catch {
       return { active: false };
+    }
+  },
+
+  async createPortalSession(): Promise<PortalSessionResponse> {
+    try {
+      const token = await getActiveAccessToken();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch('/api/stripe/portal', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({}),
+      });
+      const data = await parseJson<PortalSessionResponse>(res);
+      if (!res.ok || !data?.url) {
+        return {
+          error: data?.error || `Unable to open billing portal (HTTP ${res.status}).`,
+        };
+      }
+      return { url: data.url };
+    } catch {
+      return { error: 'Unable to reach billing portal right now.' };
     }
   },
 };

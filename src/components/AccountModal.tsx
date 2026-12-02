@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Crown, ShieldCheck, X } from 'lucide-react';
+import { CreditCard, Crown, ExternalLink, ShieldCheck, X } from 'lucide-react';
 import { TranslationDict } from '../i18n/translations';
 import { isAdminAccount } from '../services/adminService';
 import { FeatureUsageMap, getFeatureLimit, PRO_FEATURE_KEYS, UsageTracker } from '../services/usageTracker';
@@ -11,6 +11,9 @@ interface AccountModalProps {
   session: UserSession | null;
   isPro: boolean;
   usage: FeatureUsageMap;
+  portalBusy?: boolean;
+  portalUrl?: string | null;
+  portalError?: string | null;
   onClose: () => void;
   onChangeBrandName: (name: string) => void;
   onRegister: (displayName: string, email: string, password: string) => Promise<{ error?: string }>;
@@ -18,6 +21,7 @@ interface AccountModalProps {
   onSignOut: () => Promise<void>;
   onDeleteAccount: () => Promise<{ ok: boolean; error?: string }>;
   onOpenUpgrade: () => void;
+  onManageSubscription?: () => Promise<void>;
   onOpenAdmin?: () => void;
   t: TranslationDict;
 }
@@ -28,6 +32,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   session,
   isPro,
   usage,
+  portalBusy = false,
+  portalUrl = null,
+  portalError = null,
   onClose,
   onChangeBrandName,
   onRegister,
@@ -35,6 +42,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onSignOut,
   onDeleteAccount,
   onOpenUpgrade,
+  onManageSubscription,
   onOpenAdmin,
   t,
 }) => {
@@ -119,7 +127,22 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <div className="text-sm font-semibold text-[#1E1818] truncate">{session.displayName}</div>
                   <div className="text-xs text-[#6B5E5B] truncate">{session.email}</div>
                   <div className="mt-1 text-[11px] font-medium text-[#8C3B4D]">
-                    {isPro ? t.proActive : t.freePlan}
+                    {session.subscriptionStatus === 'trialing' ? (
+                      <>
+                        Free trial · ends{' '}
+                        {session.trialEnd
+                          ? new Date(session.trialEnd).toLocaleDateString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })
+                          : 'in 5 days'}
+                      </>
+                    ) : isPro ? (
+                      t.proActive
+                    ) : (
+                      t.freePlan
+                    )}
                   </div>
                 </div>
                 <button
@@ -130,6 +153,36 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   {t.accountModal.signOutBtn}
                 </button>
               </div>
+
+              {onManageSubscription &&
+                (isPro ||
+                  session.subscriptionStatus === 'trialing' ||
+                  session.subscriptionStatus === 'active' ||
+                  session.trialUsed) && (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled={portalBusy}
+                      onClick={() => void onManageSubscription()}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#8C3B4D]/35 bg-white py-2.5 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D] hover:text-[#8C3B4D] transition-colors disabled:opacity-60 min-h-[42px]"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 text-[#8C3B4D]" />
+                      <span>{portalBusy ? 'Opening billing portal...' : 'Manage subscription'}</span>
+                    </button>
+                    {portalUrl && (
+                      <a
+                        href={portalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#8C3B4D] py-2.5 px-4 text-xs font-semibold text-white hover:bg-[#732F3E] transition-colors min-h-[40px]"
+                      >
+                        <span>Continue to Stripe Billing Portal</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                    {portalError && <p className="text-xs text-[#8C3B4D] font-medium">{portalError}</p>}
+                  </div>
+                )}
 
               {!isPro && (
                 <button
