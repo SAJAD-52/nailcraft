@@ -30,6 +30,20 @@ export const CURRENCIES: Record<CurrencyCode, CurrencyConfig> = {
     proNumeric: 3.99,
     usdMultiplier: 0.79,
   },
+  CAD: {
+    code: 'CAD',
+    symbol: 'CA$',
+    proPriceFormatted: 'CA$4.99',
+    proNumeric: 4.99,
+    usdMultiplier: 1,
+  },
+  AUD: {
+    code: 'AUD',
+    symbol: 'A$',
+    proPriceFormatted: 'A$4.99',
+    proNumeric: 4.99,
+    usdMultiplier: 1,
+  },
   MAD: {
     code: 'MAD',
     symbol: 'MAD',
@@ -103,7 +117,9 @@ export function detectLocaleDefaults(): { language: LanguageCode; currency: Curr
   else if (locale.startsWith('ar')) language = 'ar';
 
   let currency: CurrencyCode = 'USD';
-  if (locale.includes('-gb') || locale === 'en-gb') currency = 'GBP';
+  if (locale === 'en-ca' || locale === 'fr-ca' || locale.includes('-ca')) currency = 'CAD';
+  else if (locale === 'en-au' || locale.includes('-au')) currency = 'AUD';
+  else if (locale.includes('-gb') || locale === 'en-gb') currency = 'GBP';
   else if (locale.includes('-ma') || locale === 'ar-ma') currency = 'MAD';
   else if (locale.includes('-sa') || locale === 'ar-sa') currency = 'SAR';
   else if (

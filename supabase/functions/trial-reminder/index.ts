@@ -1,12 +1,14 @@
 // Supabase Edge Function: trial-reminder
 // Scheduled hourly via pg_cron (see supabase/migrations/004_stripe_trial_protections.sql).
-// Selects profiles where:
-//   subscription_status = 'trialing'
-//   trial_end between now() and now() + interval '24 hours'
-//   trial_reminder_sent = false
-// Sends an idempotent Resend email containing charge date, amount in customer's currency,
-// and a link to the billing portal (/api/stripe/portal flow via the app),
-// then marks trial_reminder_sent = true.
+// 1) Expires past_due subscriptions whose 3-day grace window has elapsed:
+//    is_pro = false where subscription_status = 'past_due' and past_due_since < now() - interval '3 days'.
+// 2) Selects profiles where:
+//    subscription_status = 'trialing'
+//    trial_end between now() and now() + interval '24 hours'
+//    trial_reminder_sent = false
+//    Sends an idempotent Resend email containing charge date, amount in customer's currency,
+//    and a link to the billing portal (/api/stripe/portal flow via the app),
+//    then marks trial_reminder_sent = true.
 
 declare const Deno: {
   env: { get(key: string): string | undefined };
@@ -17,6 +19,8 @@ const CURRENCY_PRICES: Record<string, { formatted: string; minor: number }> = {
   USD: { formatted: '$4.99', minor: 499 },
   EUR: { formatted: '€4.59', minor: 459 },
   GBP: { formatted: '£3.99', minor: 399 },
+  CAD: { formatted: 'CA$4.99', minor: 499 },
+  AUD: { formatted: 'A$4.99', minor: 499 },
   MAD: { formatted: '50 MAD', minor: 5000 },
   SAR: { formatted: '19 SAR', minor: 1900 },
 };
@@ -47,7 +51,18 @@ function formatMoneyFromMinor(minor: number, currencyCode: string): string {
     const val = Math.round(minor / 100);
     return `${val} ${upper}`;
   }
-  const symbol = upper === 'EUR' ? '€' : upper === 'GBP' ? '£' : upper === 'USD' ? '$' : `${upper} `;
+  const symbol =
+    upper === 'EUR'
+      ? '€'
+      : upper === 'GBP'
+        ? '£'
+        : upper === 'CAD'
+          ? 'CA$'
+          : upper === 'AUD'
+            ? 'A$'
+            : upper === 'USD'
+              ? '$'
+              : `${upper} `;
   return `${symbol}${(minor / 100).toFixed(2)}`;
 }
 
@@ -127,14 +142,47 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  const now = new Date();
+
+  // Step 1: Revoke Pro for past_due subscriptions whose 3-day grace window has expired
+  const pastDueCutoff = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString();
+  let pastDueRevoked = 0;
+  const expireParams = new URLSearchParams({
+    subscription_status: 'eq.past_due',
+    is_pro: 'eq.true',
+  });
+  expireParams.append('past_due_since', `lt.${pastDueCutoff}`);
+
+  const expireRes = await fetch(`${supabaseUrl}/rest/v1/profiles?${expireParams.toString()}`, {
+    method: 'PATCH',
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+    },
+    body: JSON.stringify({
+      is_pro: false,
+      updated_at: now.toISOString(),
+    }),
+  });
+  if (expireRes.ok) {
+    const expiredRows = (await expireRes.json().catch(() => [])) as Array<{ id: string }>;
+    pastDueRevoked = Array.isArray(expiredRows) ? expiredRows.length : 0;
+  }
+
   if (!resendApiKey || !emailFrom) {
     return new Response(
-      JSON.stringify({ error: 'RESEND_API_KEY and EMAIL_FROM must be configured' }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+      JSON.stringify({
+        ok: true,
+        pastDueRevoked,
+        warning: 'RESEND_API_KEY and EMAIL_FROM not configured; skipped reminder emails',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
   }
 
-  const now = new Date();
+  // Step 2: Send 24-hour trial-ending Resend reminders
   const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
   const queryParams = new URLSearchParams({
@@ -156,7 +204,7 @@ Deno.serve(async (req: Request) => {
 
   if (!profilesRes.ok) {
     const errText = await profilesRes.text();
-    return new Response(JSON.stringify({ error: 'Failed to query profiles', detail: errText }), {
+    return new Response(JSON.stringify({ error: 'Failed to query profiles', detail: errText, pastDueRevoked }), {
       status: 502,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -176,7 +224,6 @@ Deno.serve(async (req: Request) => {
       continue;
     }
 
-    // Optimistically claim the row first using conditional filter so concurrent workers never double-send.
     const claimRes = await fetch(
       `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(profile.id)}&trial_reminder_sent=eq.false&subscription_status=eq.trialing`,
       {
@@ -265,7 +312,6 @@ Deno.serve(async (req: Request) => {
     });
 
     if (!resendRes.ok) {
-      // Roll back flag so next hourly run can retry delivery
       await fetch(
         `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(profile.id)}`,
         {
@@ -291,6 +337,7 @@ Deno.serve(async (req: Request) => {
   return new Response(
     JSON.stringify({
       ok: true,
+      pastDueRevoked,
       scanned: rows.length,
       sent: sentCount,
       skipped: skippedCount,

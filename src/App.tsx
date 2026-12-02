@@ -18,6 +18,7 @@ import {
   Menu,
   Palette,
   Receipt,
+  RefreshCw,
   Ruler,
   Scissors,
   ShieldCheck,
@@ -250,7 +251,7 @@ export default function App({
   const [language, setLanguage] = useState<LanguageCode>(initialLanguage);
   const [currency, setCurrency] = useState<CurrencyCode>(initialCurrency);
   const [localeBundle, setLocaleBundle] = useState<LocaleBundle>(initialLocaleBundle);
-  const [trialDays, setTrialDays] = useState<number>(5);
+  const [trialDays, setTrialDays] = useState<number>(0);
   const [paywallNotice, setPaywallNotice] = useState<string | null>(null);
 
   const initialAdStudio = useMemo(() => {
@@ -294,6 +295,7 @@ export default function App({
   const [usage, setUsage] = useState<FeatureUsageMap>(() => UsageTracker.loadLocal());
   const [session, setSession] = useState<UserSession | null>(null);
   const [isPro, setIsPro] = useState<boolean>(false);
+  const [activatingPlan, setActivatingPlan] = useState<boolean>(false);
   const [checkoutBusy, setCheckoutBusy] = useState<boolean>(false);
   const [pendingCheckoutSession, setPendingCheckoutSession] = useState<{ url: string; sessionId: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -492,31 +494,51 @@ export default function App({
       const params = new URLSearchParams(window.location.search);
       if (params.get('checkout') === 'success') {
         const sid = params.get('session_id');
-        if (sid) {
-          const verified = await StripeService.verifyCheckoutSession(sid);
-          if (verified.active && mounted) {
-            setIsPro(true);
-            const cfg = CURRENCIES[currency] || CURRENCIES.USD;
-            if (verified.isTrial) {
-              Analytics.trackStartTrial(currency, sid);
-              track('StartTrial', { currency, value: cfg.proNumeric, event_id: sid });
-            } else if ((verified.amountPaid ?? 0) > 0 && verified.invoiceId) {
-              const paidVal = verified.amountPaid ? verified.amountPaid / 100 : cfg.proNumeric;
-              Analytics.trackPurchase(currency, verified.invoiceId);
-              track('Purchase', { currency, value: paidVal, event_id: verified.invoiceId });
-            }
-            if (currSession) {
-              setSession({
-                ...currSession,
-                isPro: true,
-                subscriptionStatus: verified.subscriptionStatus || (verified.isTrial ? 'trialing' : 'active'),
-                trialEnd: verified.trialEnd ?? null,
-                trialUsed: verified.isTrial ? true : currSession.trialUsed,
-              });
-            }
+        window.history.replaceState({}, '', window.location.pathname);
+
+        let shouldPollProfile = !currSession?.isPro;
+        if (sid && shouldPollProfile) {
+          const check = await StripeService.verifyCheckoutSession(sid);
+          if (
+            check.subscriptionStatus === 'canceled' ||
+            check.subscriptionStatus === 'unpaid' ||
+            check.subscriptionStatus === 'incomplete_expired'
+          ) {
+            shouldPollProfile = false;
           }
         }
-        window.history.replaceState({}, '', window.location.pathname);
+
+        if (shouldPollProfile && mounted) {
+          setActivatingPlan(true);
+          const deadline = Date.now() + 20_000;
+          let unlocked = false;
+
+          while (mounted && Date.now() < deadline) {
+            await new Promise((r) => window.setTimeout(r, 2000));
+            if (!mounted) break;
+            const polled = await SupabaseService.restoreSession();
+            if (polled.session) {
+              setSession(polled.session);
+            }
+            if (polled.session?.isPro || polled.paidPro) {
+              setIsPro(true);
+              triggerTactile(16);
+              unlocked = true;
+              break;
+            }
+          }
+
+          if (mounted) {
+            const refreshed = await SupabaseService.restoreSession();
+            if (refreshed.session) {
+              setSession(refreshed.session);
+              setIsPro(Boolean(refreshed.session.isPro));
+            } else if (!unlocked) {
+              setIsPro(false);
+            }
+            setActivatingPlan(false);
+          }
+        }
       } else if (params.get('portal') === '1' || params.get('open_portal') === '1') {
         window.history.replaceState({}, '', window.location.pathname);
         if (currSession) {
@@ -912,8 +934,15 @@ export default function App({
     setEvents(next);
   };
 
-  // Stripe Checkout (strictly requires verified payment)
+  // Stripe Checkout (requires signed-in user + verified webhook payment)
   const handleStartCheckout = async () => {
+    if (!session) {
+      setCheckoutError('Please sign in before starting your Pro subscription.');
+      setUpgradeModalOpen(false);
+      setAccountModalOpen(true);
+      return;
+    }
+
     setCheckoutBusy(true);
     setCheckoutError(null);
     setPendingCheckoutSession(null);
@@ -952,39 +981,30 @@ export default function App({
     }
   };
 
-  const handleVerifyCheckout = useCallback(
-    async (sessionId: string): Promise<boolean> => {
-      const verified = await StripeService.verifyCheckoutSession(sessionId);
-      if (verified.active) {
-        triggerTactile(16);
-        setIsPro(true);
-        const cfg = CURRENCIES[currency] || CURRENCIES.USD;
-        if (verified.isTrial) {
-          Analytics.trackStartTrial(currency, sessionId);
-          track('StartTrial', { currency, value: cfg.proNumeric, event_id: sessionId });
-        } else if ((verified.amountPaid ?? 0) > 0 && verified.invoiceId) {
-          const paidVal = verified.amountPaid ? verified.amountPaid / 100 : cfg.proNumeric;
-          Analytics.trackPurchase(currency, verified.invoiceId);
-          track('Purchase', { currency, value: paidVal, event_id: verified.invoiceId });
-        }
-        if (session) {
-          setSession({
-            ...session,
-            isPro: true,
-            subscriptionStatus: verified.subscriptionStatus || (verified.isTrial ? 'trialing' : 'active'),
-            trialEnd: verified.trialEnd ?? null,
-            trialUsed: verified.isTrial ? true : session.trialUsed,
-          });
-        }
-        setPendingCheckoutSession(null);
-        setUpgradeModalOpen(false);
-        setTriggeredFeature(null);
-        return true;
-      }
+  const handleVerifyCheckout = useCallback(async (sessionId: string): Promise<boolean> => {
+    const verified = await StripeService.verifyCheckoutSession(sessionId);
+    if (
+      verified.subscriptionStatus === 'canceled' ||
+      verified.subscriptionStatus === 'unpaid' ||
+      verified.subscriptionStatus === 'incomplete_expired'
+    ) {
       return false;
-    },
-    [session, currency]
-  );
+    }
+
+    const restored = await SupabaseService.restoreSession();
+    if (restored.session) {
+      setSession(restored.session);
+    }
+    if (restored.session?.isPro || restored.paidPro) {
+      triggerTactile(16);
+      setIsPro(true);
+      setPendingCheckoutSession(null);
+      setUpgradeModalOpen(false);
+      setTriggeredFeature(null);
+      return true;
+    }
+    return false;
+  }, []);
 
   const handleManageSubscription = useCallback(async () => {
     setPortalBusy(true);
@@ -1870,6 +1890,19 @@ export default function App({
             </div>
           </div>
         </>
+      )}
+
+      {activatingPlan && (
+        <div className="max-w-[720px] w-full mx-auto px-4 pt-3">
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-[#C5A267]/40 bg-[#FDFBF7] px-4 py-2.5 flex items-center justify-center gap-2.5 text-xs text-[#1E1818] font-medium"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-[#8C3B4D] animate-spin shrink-0" />
+            <span>Activating your plan...</span>
+          </div>
+        </div>
       )}
 
       {paywallNotice && (

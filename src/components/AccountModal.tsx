@@ -128,18 +128,53 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <div className="text-xs text-[#6B5E5B] truncate">{session.email}</div>
                   <div className="mt-1 text-[11px] font-medium text-[#8C3B4D]">
                     {session.subscriptionStatus === 'trialing' ? (
-                      <>
-                        Free trial · ends{' '}
-                        {session.trialEnd
-                          ? new Date(session.trialEnd).toLocaleDateString(undefined, {
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                            })
-                          : 'in 5 days'}
-                      </>
+                      session.cancelAtPeriodEnd ? (
+                        <>
+                          Trial cancelled · access ends{' '}
+                          {session.trialEnd
+                            ? new Date(session.trialEnd).toLocaleDateString(undefined, {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })
+                            : 'at period end'}
+                        </>
+                      ) : (
+                        <>
+                          Free trial · ends{' '}
+                          {session.trialEnd
+                            ? new Date(session.trialEnd).toLocaleDateString(undefined, {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })
+                            : 'in 5 days'}
+                        </>
+                      )
                     ) : isPro ? (
-                      t.proActive
+                      session.cancelAtPeriodEnd ? (
+                        <>
+                          Pro · cancels on{' '}
+                          {session.currentPeriodEnd
+                            ? new Date(session.currentPeriodEnd).toLocaleDateString(undefined, {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })
+                            : 'period end'}
+                        </>
+                      ) : session.currentPeriodEnd ? (
+                        <>
+                          {t.proActive} · renews{' '}
+                          {new Date(session.currentPeriodEnd).toLocaleDateString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric',
+                          })}
+                        </>
+                      ) : (
+                        t.proActive
+                      )
                     ) : (
                       t.freePlan
                     )}

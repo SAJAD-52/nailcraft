@@ -11,14 +11,9 @@ export interface CheckoutInitResponse {
 }
 
 export interface VerifyCheckoutResponse {
-  active: boolean;
-  isTrial?: boolean;
-  subscriptionStatus?: string;
-  trialEnd?: string | null;
-  invoiceId?: string;
-  amountPaid?: number;
-  currency?: string;
-  customerId?: string;
+  status: string | null;
+  paymentStatus: string | null;
+  subscriptionStatus: string | null;
 }
 
 export interface PortalSessionResponse {
@@ -87,20 +82,17 @@ export const StripeService = {
         credentials: 'include',
         headers,
       });
-      if (!res.ok) return { active: false };
+      if (!res.ok) {
+        return { status: null, paymentStatus: null, subscriptionStatus: null };
+      }
       const data = await parseJson<VerifyCheckoutResponse>(res);
       return {
-        active: Boolean(data?.active),
-        isTrial: Boolean(data?.isTrial),
-        subscriptionStatus: typeof data?.subscriptionStatus === 'string' ? data.subscriptionStatus : undefined,
-        trialEnd: typeof data?.trialEnd === 'string' ? data.trialEnd : null,
-        invoiceId: typeof data?.invoiceId === 'string' ? data.invoiceId : undefined,
-        amountPaid: typeof data?.amountPaid === 'number' ? data.amountPaid : undefined,
-        currency: typeof data?.currency === 'string' ? data.currency : undefined,
-        customerId: typeof data?.customerId === 'string' ? data.customerId : undefined,
+        status: typeof data?.status === 'string' ? data.status : null,
+        paymentStatus: typeof data?.paymentStatus === 'string' ? data.paymentStatus : null,
+        subscriptionStatus: typeof data?.subscriptionStatus === 'string' ? data.subscriptionStatus : null,
       };
     } catch {
-      return { active: false };
+      return { status: null, paymentStatus: null, subscriptionStatus: null };
     }
   },
 

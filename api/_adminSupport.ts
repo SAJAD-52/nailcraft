@@ -192,10 +192,10 @@ function maskSecret(secret: string): string {
 
 export function resolveTrialDays(): number {
   const raw = cleanEnvVal(process.env.STRIPE_TRIAL_DAYS);
-  if (!raw) return 5;
+  if (!raw) return 0;
   const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) return 5;
-  return Math.max(0, Math.min(30, Math.floor(parsed)));
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  return Math.min(30, Math.floor(parsed));
 }
 
 export function toPublicSiteSettings(s: SiteSettingsRecord): PublicSiteSettings {

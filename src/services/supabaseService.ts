@@ -135,6 +135,29 @@ export interface VerifiedTestimonial {
   role: string;
 }
 
+function computeIsProFromProfile(profile: {
+  is_pro?: boolean | null;
+  subscription_status?: string | null;
+  past_due_since?: string | null;
+} | null): boolean {
+  if (!profile) return false;
+  const status = (profile.subscription_status || '').toLowerCase();
+  if (status === 'canceled' || status === 'unpaid' || status === 'incomplete_expired') {
+    return false;
+  }
+  if (status === 'past_due') {
+    if (!profile.is_pro) return false;
+    if (profile.past_due_since) {
+      const elapsed = Date.now() - new Date(profile.past_due_since).getTime();
+      if (Number.isFinite(elapsed) && elapsed > 3 * 24 * 60 * 60 * 1000) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return Boolean(profile.is_pro || status === 'trialing' || status === 'active');
+}
+
 export const SupabaseService = {
   async restoreSession(): Promise<SessionRestoreResult> {
     if (typeof window !== 'undefined') {
@@ -151,30 +174,47 @@ export const SupabaseService = {
           display_name?: string | null;
           is_pro?: boolean | null;
           subscription_status?: string | null;
+          past_due_since?: string | null;
           trial_end?: string | null;
           trial_used?: boolean | null;
           stripe_subscription_id?: string | null;
+          current_period_end?: string | null;
+          cancel_at_period_end?: boolean | null;
         } | null = null;
 
-        const richRes = await sb
+        const fullRes = await sb
           .from('profiles')
-          .select('display_name, is_pro, subscription_status, trial_end, trial_used, stripe_subscription_id')
+          .select(
+            'display_name, is_pro, subscription_status, past_due_since, trial_end, trial_used, stripe_subscription_id, current_period_end, cancel_at_period_end'
+          )
           .eq('id', user.id)
           .maybeSingle();
 
-        if (!richRes.error) {
-          profile = richRes.data;
+        if (!fullRes.error) {
+          profile = fullRes.data;
         } else {
-          const basicRes = await sb
+          const richRes = await sb
             .from('profiles')
-            .select('display_name, is_pro, subscription_status')
+            .select(
+              'display_name, is_pro, subscription_status, past_due_since, trial_end, trial_used, stripe_subscription_id, current_period_end'
+            )
             .eq('id', user.id)
             .maybeSingle();
-          profile = basicRes.data;
+
+          if (!richRes.error) {
+            profile = richRes.data;
+          } else {
+            const basicRes = await sb
+              .from('profiles')
+              .select('display_name, is_pro, subscription_status')
+              .eq('id', user.id)
+              .maybeSingle();
+            profile = basicRes.data;
+          }
         }
 
         const subStatus = profile?.subscription_status || (profile?.is_pro ? 'active' : 'free');
-        const isPro = Boolean(profile?.is_pro || subStatus === 'trialing' || subStatus === 'active');
+        const isPro = computeIsProFromProfile(profile);
 
         return {
           session: {
@@ -185,6 +225,8 @@ export const SupabaseService = {
             subscriptionStatus: subStatus,
             trialEnd: profile?.trial_end ?? null,
             trialUsed: Boolean(profile?.trial_used || profile?.stripe_subscription_id),
+            currentPeriodEnd: profile?.current_period_end ?? null,
+            cancelAtPeriodEnd: Boolean(profile?.cancel_at_period_end),
             isDemo: false,
           },
           paidPro: isPro,
@@ -319,30 +361,47 @@ export const SupabaseService = {
         display_name?: string | null;
         is_pro?: boolean | null;
         subscription_status?: string | null;
+        past_due_since?: string | null;
         trial_end?: string | null;
         trial_used?: boolean | null;
         stripe_subscription_id?: string | null;
+        current_period_end?: string | null;
+        cancel_at_period_end?: boolean | null;
       } | null = null;
 
-      const richRes = await sb
+      const fullRes = await sb
         .from('profiles')
-        .select('display_name, is_pro, subscription_status, trial_end, trial_used, stripe_subscription_id')
+        .select(
+          'display_name, is_pro, subscription_status, past_due_since, trial_end, trial_used, stripe_subscription_id, current_period_end, cancel_at_period_end'
+        )
         .eq('id', data.user.id)
         .maybeSingle();
 
-      if (!richRes.error) {
-        profile = richRes.data;
+      if (!fullRes.error) {
+        profile = fullRes.data;
       } else {
-        const basicRes = await sb
+        const richRes = await sb
           .from('profiles')
-          .select('display_name, is_pro, subscription_status')
+          .select(
+            'display_name, is_pro, subscription_status, past_due_since, trial_end, trial_used, stripe_subscription_id, current_period_end'
+          )
           .eq('id', data.user.id)
           .maybeSingle();
-        profile = basicRes.data;
+
+        if (!richRes.error) {
+          profile = richRes.data;
+        } else {
+          const basicRes = await sb
+            .from('profiles')
+            .select('display_name, is_pro, subscription_status')
+            .eq('id', data.user.id)
+            .maybeSingle();
+          profile = basicRes.data;
+        }
       }
 
       const subStatus = profile?.subscription_status || (profile?.is_pro ? 'active' : 'free');
-      const isPro = Boolean(profile?.is_pro || subStatus === 'trialing' || subStatus === 'active');
+      const isPro = computeIsProFromProfile(profile);
 
       return {
         session: {
@@ -353,6 +412,8 @@ export const SupabaseService = {
           subscriptionStatus: subStatus,
           trialEnd: profile?.trial_end ?? null,
           trialUsed: Boolean(profile?.trial_used || profile?.stripe_subscription_id),
+          currentPeriodEnd: profile?.current_period_end ?? null,
+          cancelAtPeriodEnd: Boolean(profile?.cancel_at_period_end),
           isDemo: false,
         },
       };

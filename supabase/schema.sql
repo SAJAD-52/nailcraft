@@ -16,7 +16,9 @@ create table if not exists public.profiles (
   trial_used boolean not null default false,
   trial_end timestamptz,
   trial_reminder_sent boolean not null default false,
+  past_due_since timestamptz,
   current_period_end timestamptz,
+  cancel_at_period_end boolean not null default false,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -303,5 +305,16 @@ grant all on table
   public.lookbook_looks,
   public.beauty_sessions
 to service_role;
+
+-- 12. Stripe Webhook Event Idempotency Ledger (service_role only)
+create table if not exists public.stripe_events (
+  id text primary key,
+  type text,
+  received_at timestamptz default now()
+);
+
+alter table public.stripe_events enable row level security;
+revoke all on table public.stripe_events from anon, authenticated;
+grant all on table public.stripe_events to service_role;
 
 

@@ -48,7 +48,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
       if (ok) {
         window.clearInterval(timer);
       }
-    }, 2500);
+    }, 2000);
 
     return () => window.clearInterval(timer);
   }, [isOpen, checkoutSession?.sessionId, onVerifyCheckout]);
@@ -201,7 +201,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#E8E2E0] bg-white py-2.5 px-4 text-xs font-semibold text-[#1E1818] hover:border-[#8C3B4D]/40 transition-colors min-h-[42px]"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${verifying ? 'animate-spin' : ''}`} />
-                <span>{t.upgradeModal.verifyNow}</span>
+                <span>{verifying ? 'Activating your plan...' : t.upgradeModal.verifyNow}</span>
               </button>
 
               {verifyNotice && (
